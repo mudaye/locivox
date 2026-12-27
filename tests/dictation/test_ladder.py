@@ -63,43 +63,43 @@ def test_small_memory_keeps_only_the_first_step(make):
 
 def test_moves_up_when_fast(make):
     steps = make()
-    assert steps.judge("english", MODELS["whisper-small"], FAST)
-    assert steps.current("english").id == "whisper-small"
+    assert steps.judge("english", MODELS["parakeet"], FAST)
+    assert steps.current("english").id == "parakeet"
     assert steps.current("hindi").id == "indic-hi"
 
 
 def test_fast_but_less_accurate_stays(make):
     steps = make()
-    assert not steps.judge("english", MODELS["whisper-small"], FAST, (0.10, 0.12))
+    assert not steps.judge("english", MODELS["parakeet"], FAST, (0.10, 0.12))
     assert steps.current("english").id == "whisper-base"
     # Having failed, the test moves on to the step after it.
     assert steps.next_candidate("english").id == "whisper-turbo"
 
 
 def test_equal_accuracy_is_not_an_upgrade(make):
-    assert not make().judge("english", MODELS["whisper-small"], FAST, (0.1, 0.1))
+    assert not make().judge("english", MODELS["parakeet"], FAST, (0.1, 0.1))
 
 
 def test_accurate_but_slow_stays(make):
     steps = make()
-    assert not steps.judge("english", MODELS["whisper-small"], SLOW, (0.3, 0.1))
+    assert not steps.judge("english", MODELS["parakeet"], SLOW, (0.3, 0.1))
 
 
 def test_no_timings_is_never_a_pass(make):
-    assert not make().judge("english", MODELS["whisper-small"], [])
+    assert not make().judge("english", MODELS["parakeet"], [])
 
 
 def test_upgrade_needs_headroom(make):
-    assert not make().judge("english", MODELS["whisper-small"], [(10.0, 1.9)] * 5)
+    assert not make().judge("english", MODELS["parakeet"], [(10.0, 1.9)] * 5)
 
 
 def test_rejected_models_are_retested_later(make, clock):
     steps = make()
-    steps.judge("english", MODELS["whisper-small"], SLOW)
+    steps.judge("english", MODELS["parakeet"], SLOW)
     clock.now += 13 * DAY
     assert steps.next_candidate("english").id == "whisper-turbo"
     clock.now += 2 * DAY
-    assert steps.next_candidate("english").id == "whisper-small"
+    assert steps.next_candidate("english").id == "parakeet"
 
 
 def test_big_or_gated_models_are_offered_not_fetched(make):
@@ -114,14 +114,14 @@ def test_installed_models_are_candidates_whatever_their_size(make):
 
 
 def test_one_slow_answer_in_ten_is_allowed(make):
-    steps = climb(make(), "english", "whisper-small")
+    steps = climb(make(), "english", "parakeet")
     for took in [1.0] * 9 + [5.0]:
         assert steps.record("english", 10, took) is None
     assert steps.record("english", 10, 5.0).id == "whisper-base"
 
 
 def test_does_not_judge_too_early(make):
-    steps = climb(make(), "english", "whisper-small")
+    steps = climb(make(), "english", "parakeet")
     results = [steps.record("english", 5, 9.0) for _ in range(5)]
     assert results[:4] == [None] * 4 and results[4].id == "whisper-base"
     assert steps.next_candidate("english").id == "whisper-turbo"
@@ -134,7 +134,7 @@ def test_first_step_never_steps_down(make):
 
 def test_stepping_down_skips_models_already_rejected(make):
     steps = make()
-    steps.judge("english", MODELS["whisper-small"], FAST, (0.1, 0.2))
+    steps.judge("english", MODELS["parakeet"], FAST, (0.1, 0.2))
     steps.judge("english", MODELS["whisper-turbo"], FAST, (0.1, 0.05))
     assert steps.step_down("english").id == "whisper-base"
 
@@ -146,12 +146,12 @@ def test_long_speech_gets_proportionally_longer():
 
 
 def test_state_survives_a_restart(make):
-    climb(make(), "english", "whisper-small")
-    assert make().current("english").id == "whisper-small"
+    climb(make(), "english", "parakeet")
+    assert make().current("english").id == "parakeet"
 
 
 def test_new_hardware_or_limit_starts_again(make):
-    climb(make(), "english", "whisper-small")
+    climb(make(), "english", "parakeet")
     assert make(limit=1.0).current("english").id == "whisper-base"
     assert make(Hardware(8, 64000, False)).current("english").id == "whisper-base"
 
@@ -163,7 +163,7 @@ def test_damaged_state_is_ignored(make, tmp_path, content):
 
 
 def test_unknown_model_in_state_is_ignored(make, tmp_path):
-    climb(make(), "english", "whisper-small")
+    climb(make(), "english", "parakeet")
     file = tmp_path / "ladder.json"
     state = json.loads(file.read_text())
     state["current"]["english"] = "gone"

@@ -35,7 +35,7 @@ class Settings:
     paste_keys: str = "ctrl+v"  # ctrl+v | ctrl+shift+v | shift+insert
     time_limit: float = 2.0  # seconds to wait after a 10-second sentence
     auto_upgrade: bool = True
-    max_download_mb: int = 600  # larger models are offered, never fetched unasked
+    max_download_mb: int = 700  # larger models are offered, never fetched unasked
     save_clips: bool = False  # keep corrected dictations to judge upgrades
     microphone: str = ""  # part of a device name; empty means the system default
     models_dir: str = field(default_factory=lambda: str(data_dir() / "models"))

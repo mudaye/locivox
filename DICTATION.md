@@ -50,7 +50,7 @@ Each language starts on its first model and moves right only when that is an imp
 
 | Language | Models, lightest first |
 | --- | --- |
-| Indian English | Whisper base, Whisper small, Whisper turbo, Whisper turbo on an NVIDIA GPU |
+| Indian English | Whisper base, Parakeet, Whisper turbo, Whisper turbo on an NVIDIA GPU |
 | Hindi | IndicConformer Hindi, Flex |
 | Marathi | IndicConformer Marathi, Flex |
 | Hinglish | Hinglish Swift, Hinglish Apex, Flex |
@@ -58,6 +58,26 @@ Each language starts on its first model and moves right only when that is an imp
 
 Hinglish is written as "kal meeting hai". For "कल meeting है", choose *Write Hindi and Marathi
 words in Devanagari* in the tray menu. That needs Flex to keep English words in Latin letters.
+
+### What to expect on a weak laptop
+
+Measured on two processor cores with no GPU, on public recordings of Indian speakers. The
+processor was a server's, so your timings will differ; Locivox measures your computer itself.
+
+| Speech | Model | Words wrong | Time per 10 s of speech |
+| --- | --- | --- | --- |
+| Indian English, read sentences | Whisper base | 20% | 1.0 s |
+| Indian English, read sentences | Parakeet | 6% | 1.1 s |
+| Indian English, technical lectures | Whisper base | 37% | 1.2 s |
+| Indian English, technical lectures | Parakeet | 28% | 1.1 s |
+| Hindi | IndicConformer Hindi | 15% | 0.7 s |
+| Marathi | IndicConformer Marathi | 20% | 0.7 s |
+| Hinglish | Hinglish Swift | not comparable | 1.7 s |
+| Hinglish | Hinglish Apex | not comparable | 5.3 s, over the limit |
+
+The English rows use 60 recordings each and the others 15 to 25. Spelling differences count as
+mistakes. Hinglish has no figure because the reference texts are in Devanagari and the models
+write Latin letters. It is the weakest of the four: expect to correct it more often.
 
 ### How upgrades work
 
@@ -68,14 +88,14 @@ moves up only if both are true:
 2. The model makes fewer mistakes on your test sentences. If you have not recorded any,
    Locivox relies on published results instead and tests speed only.
 
-If more than 1 dictation in 10 goes over the limit, it steps back down. Models over 600 MB are
+If more than 1 dictation in 10 goes over the limit, it steps back down. Models over 700 MB are
 offered in the tray menu but never downloaded unasked.
 
 ```bash
 python -m src.dictation status            # what is in use, and what is next
 python -m src.dictation test hindi        # test now instead of waiting
 python -m src.dictation install hinglish-apex
-python -m src.dictation use english whisper-small
+python -m src.dictation use english parakeet
 python -m src.dictation transcribe clip.wav --model whisper-base
 ```
 
@@ -102,7 +122,7 @@ Change one with `python -m src.dictation set NAME VALUE`, then restart Locivox.
 | `paste_keys` | `ctrl+v` | `ctrl+shift+v` suits many terminals |
 | `time_limit` | `2.0` | Seconds allowed after a 10-second sentence |
 | `auto_upgrade` | `on` | Test better models when idle |
-| `max_download_mb` | `600` | Largest model to download unasked |
+| `max_download_mb` | `700` | Largest model to download unasked |
 | `save_clips` | `off` | Keep the recordings you correct, to judge future upgrades |
 | `microphone` | system default | Part of a name from `python -m src.dictation microphones` |
 | `models_dir` | app data | Where models are kept |

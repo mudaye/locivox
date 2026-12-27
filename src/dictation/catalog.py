@@ -14,6 +14,7 @@ from typing import Dict, List, Tuple
 
 HF = "https://huggingface.co"
 WHISPER_CPP = f"{HF}/ggerganov/whisper.cpp/resolve/main"
+PARAKEET = f"{HF}/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/main"
 INDIC = f"{HF}/NiranjanYadavIN/indicconformer-sherpa-onnx/resolve/main"
 FLEX_REPO = "omkar9896/indic-transcribe-openvino-int8"
 FLEX_PAGE = f"{HF}/{FLEX_REPO}"
@@ -23,7 +24,8 @@ FLEX_PAGE = f"{HF}/{FLEX_REPO}"
 class ModelSpec:
     id: str
     name: str
-    engine: str  # whisper-cpp | sherpa-ctc | sherpa-whisper | faster-whisper | flex
+    # whisper-cpp | sherpa-ctc | sherpa-transducer | sherpa-whisper | faster-whisper | flex
+    engine: str
     download_mb: int
     ram_mb: int  # rough memory needed while running
     files: Tuple[Tuple[str, str], ...] = ()  # (local file name, URL)
@@ -83,7 +85,24 @@ MODELS: Dict[str, ModelSpec] = {
     m.id: m
     for m in (
         _whisper("whisper-base", "Whisper base", "ggml-base.en-q8_0.bin", 82, 350),
-        _whisper("whisper-small", "Whisper small", "ggml-small.en-q8_0.bin", 264, 800),
+        # Takes the place of Whisper small. On two cores and 25 clips of Indian English,
+        # Parakeet made fewer mistakes (27% against 34%) and took a quarter of the time.
+        ModelSpec(
+            id="parakeet",
+            name="Parakeet",
+            engine="sherpa-transducer",
+            download_mb=662,
+            ram_mb=1500,
+            files=tuple(
+                (n, f"{PARAKEET}/{n}")
+                for n in (
+                    "encoder.int8.onnx",
+                    "decoder.int8.onnx",
+                    "joiner.int8.onnx",
+                    "tokens.txt",
+                )
+            ),
+        ),
         _whisper("whisper-turbo", "Whisper turbo", "ggml-large-v3-turbo-q5_0.bin", 574, 1600),
         ModelSpec(
             id="whisper-turbo-gpu",
@@ -114,7 +133,7 @@ LANGUAGES: Dict[str, Language] = {
         Language(
             "english",
             "Indian English",
-            ("whisper-base", "whisper-small", "whisper-turbo", "whisper-turbo-gpu"),
+            ("whisper-base", "parakeet", "whisper-turbo", "whisper-turbo-gpu"),
             "en",
         ),
         Language("hindi", "Hindi", ("indic-hi", "flex"), "hi"),

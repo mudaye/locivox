@@ -47,7 +47,7 @@ class Ladder:
         state_file: Path,
         hardware: Hardware,
         limit: float = 2.0,
-        max_download_mb: int = 600,
+        max_download_mb: int = 700,
         installed: Callable[[ModelSpec], bool] = lambda spec: False,
         now: Callable[[], float] = time.time,
     ):

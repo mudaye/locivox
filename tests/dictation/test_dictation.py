@@ -155,8 +155,8 @@ def test_text_left_on_the_clipboard_is_announced(world):
 
 
 def test_broken_model_falls_back(world):
-    world.ladder.choose("english", "whisper-small")
-    world.broken.add("whisper-small")
+    world.ladder.choose("english", "parakeet")
+    world.broken.add("parakeet")
     world.dictate(speech(2))
     assert world.pasted == ["hello there"]
     assert world.ladder.current("english").id == "whisper-base"
@@ -170,8 +170,8 @@ def test_no_working_model_is_reported(world):
 
 
 def test_slow_model_steps_down_in_daily_use(world):
-    world.ladder.choose("english", "whisper-small")
-    world.cost["whisper-small"] = 3.0
+    world.ladder.choose("english", "parakeet")
+    world.cost["parakeet"] = 3.0
     for _ in range(6):
         world.dictate(speech(4))
     assert world.ladder.current("english").id == "whisper-base"
@@ -195,27 +195,27 @@ def record(world, count=4):
 
 def test_upgrade_when_fast_and_more_accurate(world):
     record(world)
-    world.says.update({"whisper-base": "please fall me", "whisper-small": "please call me now"})
-    assert world.tuner.run_once("english").id == "whisper-small"
+    world.says.update({"whisper-base": "please fall me", "parakeet": "please call me now"})
+    assert world.tuner.run_once("english").id == "parakeet"
 
 
 def test_no_upgrade_when_less_accurate(world):
     record(world)
-    world.says.update({"whisper-base": "please call me now", "whisper-small": "please fall"})
+    world.says.update({"whisper-base": "please call me now", "parakeet": "please fall"})
     assert world.tuner.run_once("english") is None
     assert world.ladder.next_candidate("english").id == "whisper-turbo"
 
 
 def test_no_upgrade_when_slow_and_gives_up_early(world):
     record(world, 12)
-    world.cost["whisper-small"] = 20.0
+    world.cost["parakeet"] = 20.0
     assert world.tuner.run_once("english") is None
     assert len(world.calls) == 2  # warm-up and one sample
 
 
 def test_recent_speech_is_enough_to_time_a_model(world):
     recent = [speech(4)] * 3
-    assert world.tuner.run_once("english", recent).id == "whisper-small"
+    assert world.tuner.run_once("english", recent).id == "parakeet"
 
 
 def test_nothing_is_downloaded_without_speech_to_test(world):
@@ -225,20 +225,20 @@ def test_nothing_is_downloaded_without_speech_to_test(world):
 
 def test_failed_download_is_not_held_against_the_model(world):
     record(world)
-    world.store.missing.add("whisper-small")
+    world.store.missing.add("parakeet")
     assert world.tuner.run_once("english") is None
-    assert world.ladder.next_candidate("english").id == "whisper-small"
+    assert world.ladder.next_candidate("english").id == "parakeet"
 
 
 def test_dictating_interrupts_a_test(world):
     record(world)
     world.tuner.interrupted = lambda: True
     assert world.tuner.run_once("english") is None
-    assert world.ladder.next_candidate("english").id == "whisper-small"
+    assert world.ladder.next_candidate("english").id == "parakeet"
 
 
 def test_model_that_crashes_is_rejected(world):
     record(world)
-    world.broken.add("whisper-small")
+    world.broken.add("parakeet")
     assert world.tuner.run_once("english") is None
     assert world.ladder.next_candidate("english") == MODELS["whisper-turbo"]

@@ -57,6 +57,10 @@ class WhisperCppEngine:
             print_realtime=False,
             print_timestamps=False,
             no_context=True,
+            # By default whisper.cpp retries clips it is unsure about up to five
+            # times. In testing that doubled the average wait, and made the worst
+            # five times longer, without fewer mistakes. We retry only on a loop.
+            temperature_inc=0.0,
             suppress_blank=True,
         )
 
@@ -82,6 +86,15 @@ class SherpaEngine:
                 tokens=str(folder / "tokens.txt"),
                 num_threads=threads,
             )
+        elif kind == "sherpa-transducer":
+            self._recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+                encoder=str(folder / "encoder.int8.onnx"),
+                decoder=str(folder / "decoder.int8.onnx"),
+                joiner=str(folder / "joiner.int8.onnx"),
+                tokens=str(folder / "tokens.txt"),
+                num_threads=threads,
+                model_type="nemo_transducer",
+            )
         else:
             self._recognizer = sherpa_onnx.OfflineRecognizer.from_whisper(
                 encoder=str(folder / "encoder.int8.onnx"),
@@ -93,6 +106,8 @@ class SherpaEngine:
 
     def transcribe(self, audio: np.ndarray, language: Language) -> str:
         stream = self._recognizer.create_stream()
+        # Only Whisper reads this. The default of 6 tokens a second cuts off fast speech.
+        stream.set_option("max_tokens_per_second", "15")
         stream.accept_waveform(SAMPLE_RATE, audio)
         self._recognizer.decode_stream(stream)
         return stream.result.text.strip()
@@ -136,7 +151,7 @@ class FlexEngine:
 def create(spec: ModelSpec, folder: Path, hardware: Hardware) -> Engine:
     if spec.engine == "whisper-cpp":
         return WhisperCppEngine(folder, hardware.threads)
-    if spec.engine in ("sherpa-ctc", "sherpa-whisper"):
+    if spec.engine in ("sherpa-ctc", "sherpa-transducer", "sherpa-whisper"):
         return SherpaEngine(folder, hardware.threads, spec.engine)
     if spec.engine == "faster-whisper":
         return FasterWhisperEngine(folder)
