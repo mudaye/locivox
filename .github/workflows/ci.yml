@@ -55,6 +55,7 @@ jobs:
         pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
         # Install packages individually to avoid openai-whisper build issues
         pip install faster-whisper sounddevice numpy soundfile librosa pyyaml colorama tqdm pytest pytest-cov pytest-mock
+        pip install -r requirements-dictation.txt
         # Skip openai-whisper in CI (optional dependency, causes build issues)
     
     - name: Lint with flake8
@@ -70,6 +71,12 @@ jobs:
         python -c "import sys; print(f'Python {sys.version}')"
         python -c "from src import utils, audio_capture, transcriber; print('All modules importable')"
     
+    - name: Dictation starts (Windows and macOS)
+      if: runner.os != 'Linux'
+      run: |
+        python -c "import pystray, pynput.keyboard; from src.dictation import app, engines, keyboard, settings; keyboard.Hotkey(settings.Settings().hotkey, 'hold', None, None, None)"
+        python -m src.dictation status
+
     - name: Config validation
       run: |
         python -c "from src.utils import load_config; config = load_config('config.yaml'); print('Config valid')"

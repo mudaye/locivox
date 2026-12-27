@@ -3,6 +3,7 @@ include LICENSE
 include CHANGELOG.md
 include config.yaml
 include vocabulary.txt
+include requirements-dictation.txt requirements-flex.txt DICTATION.md
 recursive-include src *.yaml *.yml *.txt
 recursive-exclude * __pycache__
 recursive-exclude * *.py[co]

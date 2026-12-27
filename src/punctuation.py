@@ -116,7 +116,8 @@ class PunctuationImprover:
         text = re.sub(r'([.,!?])([A-Za-z])', r'\1 \2', text)  # Add space after punctuation
         
         # Fix common number/punctuation issues
-        text = re.sub(r'(\d)\s*,\s*(\d)', r'\1, \2', text)  # "1,2,3" → "1, 2, 3"
+        # "1,2,3" → "1, 2, 3", but leave amounts such as 10,000 and 1,00,000 alone
+        text = re.sub(r'(?<=\d),(?=\d(?!\d))', ', ', text)
         
         return text.strip()
     
@@ -137,20 +138,8 @@ class PunctuationImprover:
     
     def _fix_common_issues(self, text: str) -> str:
         """Fix common transcription issues"""
-        replacements = {
-            ' i ': ' I ',  # Capitalize standalone I
-            " i'": " I'",  # I'm, I'll, etc.
-            "i ": "I ",    # I at start
-        }
-        
-        for old, new in replacements.items():
-            text = text.replace(old, new)
-        
-        # Capitalize I at the beginning
-        if text.startswith('i '):
-            text = 'I' + text[1:]
-        
-        return text
+        # Only "i" standing alone: "hi there" and Hinglish "nahi hai" stay as they are
+        return re.sub(r"(?<![\w'.-])i(?=\s|'|$)", 'I', text)
 
 
 # Global instance

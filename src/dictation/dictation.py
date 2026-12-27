@@ -1,0 +1,236 @@
+"""
+From key press to pasted text. Nothing here knows about trays or hotkeys, so it
+can be tested without a screen, keyboard or microphone.
+"""
+
+from __future__ import annotations
+
+import logging
+import queue
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass
+from typing import Callable, Deque, Dict, List, Optional
+
+import numpy as np
+
+from src.dictation import engines
+from src.dictation.audio import RATE, Segmenter, has_speech
+from src.dictation.catalog import LANGUAGES, ModelSpec
+from src.dictation.ladder import Ladder
+from src.dictation.store import ModelStore
+from src.dictation.text import Vocabulary, clean
+
+logger = logging.getLogger("locivox.dictation")
+
+SHORTEST = 0.3  # seconds; anything less is an accidental tap
+
+
+@dataclass
+class Result:
+    language: str
+    text: str
+    audio: np.ndarray
+    took: float  # seconds from the key release to the text being pasted
+    pasted: bool = True
+
+
+class _Take:
+    """One recording, from key press to release."""
+
+    def __init__(self, language: str):
+        self.language = language
+        self.segmenter = Segmenter()
+        self.audio: List[np.ndarray] = []
+        self.texts: List[str] = []
+        self.released_at = 0.0
+        self.cancelled = False
+
+
+class Dictation:
+    """
+    Speech is transcribed on one worker thread. Long dictations are transcribed
+    at each pause while the person is still talking, so that only the last few
+    seconds remain to be done when they let go of the key.
+    """
+
+    def __init__(
+        self,
+        ladder: Ladder,
+        store: ModelStore,
+        vocabulary: Vocabulary,
+        microphone,
+        deliver: Callable[[str], bool],
+        notify: Callable[[str], None] = lambda message: None,
+        on_state: Callable[[str], None] = lambda state: None,
+        create: Callable = engines.create,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self.ladder = ladder
+        self.store = store
+        self.vocabulary = vocabulary
+        self.microphone = microphone
+        self.deliver = deliver
+        self.notify = notify
+        self.on_state = on_state
+        self.create = create
+        self.clock = clock
+        self.last: Optional[Result] = None
+        # Recent speech for timing new models. Only ever held in memory.
+        self.recent: Dict[str, Deque[np.ndarray]] = {}
+        self.last_used = clock()
+        self._take: Optional[_Take] = None
+        self._working = threading.Event()
+        self._jobs: "queue.Queue[Optional[Callable[[], None]]]" = queue.Queue()
+        self._engine: Optional[engines.Engine] = None
+        self._engine_id = ""
+        self._thread = threading.Thread(target=self._work, name="dictation", daemon=True)
+        self._thread.start()
+
+    # -- called from the hotkey ------------------------------------------------
+
+    @property
+    def busy(self) -> bool:
+        return self._take is not None or self._working.is_set() or not self._jobs.empty()
+
+    def start(self, language: str) -> None:
+        if self._take is not None:
+            return
+        take = _Take(language)
+        self._take = take
+
+        def on_audio(block: np.ndarray) -> None:
+            take.audio.append(block)
+            segment = take.segmenter.add(block)
+            if segment is not None:
+                self._jobs.put(lambda: self._segment(take, segment))
+
+        try:
+            self.microphone.start(on_audio)
+        except Exception as e:
+            self._take = None
+            logger.exception("Could not open the microphone")
+            self.on_state("error")
+            self.notify(f"Could not open the microphone: {e}")
+            return
+        self.on_state("recording")
+
+    def stop(self) -> None:
+        take = self._end()
+        if take is None:
+            return
+        take.released_at = self.clock()
+        if sum(map(len, take.audio)) < SHORTEST * RATE:
+            take.cancelled = True
+            self.on_state("ready")
+            return
+        self.on_state("working")
+        self._jobs.put(lambda: self._finish(take))
+
+    def cancel(self) -> None:
+        take = self._end()
+        if take is not None:
+            take.cancelled = True
+            self.on_state("ready")
+
+    def _end(self) -> Optional[_Take]:
+        take = self._take
+        if take is None:
+            return None
+        try:
+            self.microphone.stop()
+        except Exception:
+            logger.exception("The microphone did not close cleanly")
+        self._take = None
+        self.last_used = self.clock()
+        return take
+
+    def prepare(self, language: str) -> None:
+        """Load the model for a language in the background."""
+        self._jobs.put(lambda: self._prepare(language))
+
+    def close(self) -> None:
+        self.cancel()
+        self._jobs.put(None)
+        self._thread.join(timeout=10)
+
+    def wait(self) -> None:
+        """Block until everything asked for so far is done."""
+        done = threading.Event()
+        self._jobs.put(done.set)
+        done.wait()
+
+    # -- on the worker thread --------------------------------------------------
+
+    def _work(self) -> None:
+        while True:
+            job = self._jobs.get()
+            if job is None:
+                return
+            self._working.set()
+            try:
+                job()
+            except Exception as e:
+                logger.exception("Dictation failed")
+                self.on_state("error")
+                self.notify(f"Dictation failed: {e}")
+            finally:
+                self._working.clear()
+
+    def _prepare(self, language: str) -> None:
+        self._engine_for(language)
+        self.on_state("ready")
+
+    def _engine_for(self, language: str) -> engines.Engine:
+        spec = self.ladder.current(language)
+        while spec.id != self._engine_id or self._engine is None:
+            try:
+                self._load(spec, language)
+            except Exception as e:
+                logger.exception("Could not load %s", spec.name)
+                lower = self.ladder.step_down(language)
+                if lower is None:
+                    raise RuntimeError(f"{spec.name} could not be loaded: {e}") from e
+                self.notify(f"{spec.name} could not be loaded. Using {lower.name}.")
+                spec = lower
+        return self._engine
+
+    def _load(self, spec: ModelSpec, language: str) -> None:
+        self._engine, self._engine_id = None, ""  # free the old model first
+        if not self.store.installed(spec):
+            self.on_state("downloading")
+            self.notify(f"Downloading {spec.name} ({spec.download_mb} MB). This happens once.")
+        engine = self.create(spec, self.store.install(spec), self.ladder.hardware)
+        engine.transcribe(np.zeros(RATE, np.float32), LANGUAGES[language])  # first run is slow
+        self._engine, self._engine_id = engine, spec.id
+
+    def _segment(self, take: _Take, audio: np.ndarray) -> None:
+        if take.cancelled or not has_speech(audio):
+            return
+        engine = self._engine_for(take.language)
+        take.texts.append(engine.transcribe(audio, LANGUAGES[take.language]))
+
+    def _finish(self, take: _Take) -> None:
+        self._segment(take, take.segmenter.finish())
+        text = self.vocabulary.apply(clean(" ".join(t for t in take.texts if t)))
+        if not text:
+            self.on_state("ready")
+            self.notify("No speech was heard.")
+            return
+        pasted = self.deliver(text)
+        took = self.clock() - take.released_at
+        audio = np.concatenate(take.audio)
+        self.last = Result(take.language, text, audio, took, pasted)
+        self.last_used = self.clock()
+        self.recent.setdefault(take.language, deque(maxlen=8)).append(audio[: 25 * RATE])
+        seconds = len(audio) / RATE
+        # Never log the text itself: it can hold anything the person says.
+        logger.info("%.1f s of %s in %.2f s with %s", seconds, take.language, took, self._engine_id)
+        self.on_state("ready")
+        if not pasted:
+            self.notify("The text is on the clipboard. Paste it to insert it.")
+        lower = self.ladder.record(take.language, seconds, took)
+        if lower is not None:
+            self.notify(f"That was too slow, so I switched to {lower.name}.")
+            self.prepare(take.language)

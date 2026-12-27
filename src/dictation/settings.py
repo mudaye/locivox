@@ -1,0 +1,106 @@
+"""Where dictation keeps its files, and what the person can change."""
+
+from __future__ import annotations
+
+import os
+import sys
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+
+import yaml
+from platformdirs import user_config_dir, user_data_dir
+
+from src.dictation.catalog import SPOKEN
+
+
+def config_dir() -> Path:
+    return Path(os.environ.get("LOCIVOX_HOME") or user_config_dir("locivox", False))
+
+
+def data_dir() -> Path:
+    return Path(os.environ.get("LOCIVOX_HOME") or user_data_dir("locivox", False))
+
+
+def _default_hotkey() -> str:
+    # Modifiers only, so holding the keys never types anything into the open app.
+    return "<ctrl>+<cmd>" if sys.platform == "win32" else "<ctrl>+<alt>"
+
+
+@dataclass
+class Settings:
+    language: str = "english"
+    script: str = "latin"  # for Hinglish and Minglish: latin | devanagari
+    hotkey: str = field(default_factory=_default_hotkey)
+    mode: str = "hold"  # hold | toggle
+    paste_keys: str = "ctrl+v"  # ctrl+v | ctrl+shift+v | shift+insert
+    time_limit: float = 2.0  # seconds to wait after a 10-second sentence
+    auto_upgrade: bool = True
+    max_download_mb: int = 600  # larger models are offered, never fetched unasked
+    save_clips: bool = False  # keep corrected dictations to judge upgrades
+    microphone: str = ""  # part of a device name; empty means the system default
+    models_dir: str = field(default_factory=lambda: str(data_dir() / "models"))
+
+    def __post_init__(self) -> None:
+        choices = {
+            "language": SPOKEN,
+            "script": ("latin", "devanagari"),
+            "mode": ("hold", "toggle"),
+            "paste_keys": ("ctrl+v", "ctrl+shift+v", "shift+insert"),
+        }
+        for name, allowed in choices.items():
+            if getattr(self, name) not in allowed:
+                raise ValueError(f"{name} must be one of: {', '.join(allowed)}")
+        if self.time_limit <= 0:
+            raise ValueError("time_limit must be above zero")
+
+    @staticmethod
+    def file() -> Path:
+        return config_dir() / "dictation.yaml"
+
+    @classmethod
+    def load(cls) -> "Settings":
+        try:
+            saved = yaml.safe_load(cls.file().read_text(encoding="utf-8")) or {}
+        except FileNotFoundError:
+            return cls()
+        known = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in saved.items() if k in known})
+
+    def save(self) -> None:
+        self.file().parent.mkdir(parents=True, exist_ok=True)
+        text = yaml.safe_dump(asdict(self), sort_keys=False, allow_unicode=True)
+        self.file().write_text(text, encoding="utf-8")
+
+    def change(self, name: str, value: str) -> "Settings":
+        """A copy with one setting changed, converted from what was typed."""
+        values = asdict(self)
+        if name not in values:
+            raise ValueError(f"Unknown setting: {name}. Choose from: {', '.join(values)}")
+        kind = type(values[name])
+        if kind is bool:
+            if value.lower() not in ("true", "false", "yes", "no", "on", "off"):
+                raise ValueError(f"{name} must be on or off")
+            values[name] = value.lower() in ("true", "yes", "on")
+        else:
+            values[name] = kind(value)
+        return Settings(**values)
+
+
+def vocabulary_file() -> Path:
+    return config_dir() / "dictation-vocabulary.txt"
+
+
+def clips_dir() -> Path:
+    return data_dir() / "clips"
+
+
+def ladder_file() -> Path:
+    return data_dir() / "ladder.json"
+
+
+def pid_file() -> Path:
+    return data_dir() / "dictation.pid"
+
+
+def log_file() -> Path:
+    return data_dir() / "dictation.log"

@@ -53,11 +53,26 @@ dependencies = [
     "pyyaml>=6.0.0",
     "colorama>=0.4.6",
     "tqdm>=4.66.0",
+    "platformdirs>=4.0.0",
 ]
 
 [project.optional-dependencies]
 gui = [
     "PyQt6>=6.5.0",
+]
+dictation = [
+    "pywhispercpp>=1.5",
+    "sherpa-onnx>=1.12",
+    "pynput>=1.7.7",
+    "pystray>=0.19.5",
+    "pillow>=10",
+    "pyperclip>=1.8",
+    "psutil>=5.9",
+    "jellyfish>=1.0",
+]
+flex = [
+    "huggingface_hub>=0.30",
+    "openvino>=2024.4",
 ]
 dev = [
     "pytest>=7.4.0",
@@ -84,9 +99,10 @@ locivox-stream = "src.cli_streaming:main"
 locivox-batch = "src.cli_batch:main"
 locivox-watch = "src.watcher:main"
 locivox-gui = "src.gui_main:main"
+locivox-dictate = "src.dictation.cli:main"
 
 [tool.setuptools]
-packages = ["src", "src.gui"]
+packages = ["src", "src.gui", "src.dictation"]
 
 [tool.setuptools.package-data]
 src = ["*.yaml", "*.yml", "*.txt"]

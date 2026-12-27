@@ -1,0 +1,191 @@
+"""The global hotkey, and typing the result into whichever app is in front."""
+
+from __future__ import annotations
+
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from typing import Callable, Iterable
+
+logger = logging.getLogger("locivox.dictation.keyboard")
+
+
+def on_wayland() -> bool:
+    return sys.platform.startswith("linux") and bool(os.environ.get("WAYLAND_DISPLAY"))
+
+
+class Chord:
+    """
+    Follows key presses and works out when to start, stop or cancel. Keys can be
+    any hashable value, so this has no dependency on a real keyboard.
+    """
+
+    STALE = 5.0
+
+    def __init__(
+        self,
+        keys: Iterable,
+        mode: str,
+        start: Callable[[], None],
+        stop: Callable[[], None],
+        cancel: Callable[[], None],
+        escape: object = None,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self.keys = frozenset(keys)
+        self.mode = mode
+        self.start, self.stop, self.cancel = start, stop, cancel
+        self.escape = escape
+        self.clock = clock
+        self._pressed_at: dict = {}
+        self.recording = False
+        self._armed = True
+
+    @property
+    def down(self) -> set:
+        return set(self._pressed_at)
+
+    def press(self, key) -> None:
+        now = self.clock()
+        if not self.recording:
+            # Locking the screen with Win+L hides the key releases from us. Without
+            # this, those keys would count as held down from then on.
+            stale = [k for k, at in self._pressed_at.items() if now - at > self.STALE]
+            for k in stale:
+                del self._pressed_at[k]
+            self._armed = self._armed or not self.keys & self.down
+        if key in self._pressed_at:
+            self._pressed_at[key] = now
+            return  # the keyboard repeating a held key
+        self._pressed_at[key] = now
+        if self.recording and key == self.escape:
+            self._end(self.cancel)
+        elif self.recording and self.mode == "hold" and key not in self.keys:
+            # Another shortcut that starts with the same keys, such as Ctrl+Win+Left.
+            self._end(self.cancel)
+        elif self._armed and self.down == self.keys:
+            self._armed = False
+            if self.recording:
+                self._end(self.stop)
+            else:
+                self.recording = True
+                self.start()
+
+    def release(self, key) -> None:
+        self._pressed_at.pop(key, None)
+        if key in self.keys:
+            if self.recording and self.mode == "hold":
+                self._end(self.stop)
+            if not self.keys & self.down:
+                self._armed = True
+
+    def _end(self, action: Callable[[], None]) -> None:
+        self.recording = False
+        action()
+
+
+class Hotkey:
+    def __init__(self, combination: str, mode: str, start, stop, cancel):
+        from pynput import keyboard
+
+        self._listener = keyboard.Listener(on_press=self._press, on_release=self._release)
+        canonical = self._listener.canonical
+        self.chord = Chord(
+            keyboard.HotKey.parse(combination),
+            mode,
+            start,
+            stop,
+            cancel,
+            escape=canonical(keyboard.Key.esc),
+        )
+
+    def _press(self, key) -> None:
+        self.chord.press(self._listener.canonical(key))
+
+    def _release(self, key) -> None:
+        self.chord.release(self._listener.canonical(key))
+
+    def start(self) -> None:
+        self._listener.start()
+
+    def stop(self) -> None:
+        self._listener.stop()
+
+    def wait_until_released(self, timeout: float = 1.5) -> None:
+        """Pasting while Ctrl or Win is still held would trigger another shortcut."""
+        end = time.monotonic() + timeout
+        while self.chord.down & self.chord.keys and time.monotonic() < end:
+            time.sleep(0.01)
+
+
+class Paster:
+    """Pastes through the clipboard, then puts back the text that was there."""
+
+    RESTORE_AFTER = 0.6
+
+    def __init__(self, keys: str = "ctrl+v"):
+        self.keys = keys
+
+    def paste(self, text: str) -> bool:
+        """Returns False if the text could only be left on the clipboard."""
+        import pyperclip
+
+        try:
+            previous = pyperclip.paste()
+        except pyperclip.PyperclipException:
+            previous = ""
+        pyperclip.copy(text)
+        time.sleep(0.05)
+        if not self._press_keys():
+            return False
+        if previous:
+            timer = threading.Timer(self.RESTORE_AFTER, self._restore, (text, previous))
+            timer.daemon = True
+            timer.start()
+        return True
+
+    @staticmethod
+    def _restore(ours: str, previous: str) -> None:
+        import pyperclip
+
+        try:
+            # Leave the clipboard alone if something else was copied meanwhile.
+            if pyperclip.paste() == ours:
+                pyperclip.copy(previous)
+        except pyperclip.PyperclipException:
+            logger.warning("Could not restore the clipboard")
+
+    def _press_keys(self) -> bool:
+        if on_wayland():
+            return self._press_wayland()
+        from pynput.keyboard import Controller, Key, KeyCode
+
+        # By position, not by letter, so it works with a Hindi or Marathi layout.
+        v = {"win32": KeyCode.from_vk(0x56), "darwin": KeyCode.from_vk(9)}.get(sys.platform, "v")
+        control = Key.cmd if sys.platform == "darwin" else Key.ctrl
+        held, key = {
+            "ctrl+v": ([control], v),
+            "ctrl+shift+v": ([control, Key.shift], v),
+            "shift+insert": ([Key.shift], getattr(Key, "insert", v)),
+        }[self.keys]
+        keyboard = Controller()
+        with keyboard.pressed(*held):
+            keyboard.tap(key)
+        return True
+
+    def _press_wayland(self) -> bool:
+        if not shutil.which("wtype"):
+            return False
+        held = {"ctrl+v": ["ctrl"], "ctrl+shift+v": ["ctrl", "shift"], "shift+insert": ["shift"]}
+        modifiers = held[self.keys]
+        command = ["wtype"]
+        for m in modifiers:
+            command += ["-M", m]
+        command += ["-k", "Insert" if self.keys == "shift+insert" else "v"]
+        for m in modifiers:
+            command += ["-m", m]
+        return subprocess.run(command, check=False).returncode == 0

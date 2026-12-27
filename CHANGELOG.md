@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `locivox-dictate`: hold a key in any app, speak, and the text is pasted at the cursor
+- Indian English, Hindi, Marathi, Hinglish and Minglish, each with its own set of models
+- Models upgrade themselves: a heavier model is tested while the computer is idle, and used
+  only if it is fast enough and, where test recordings exist, makes fewer mistakes
+- Whisper through whisper.cpp, with its window fitted to the length of the speech
+- Filler-word removal, a personal vocabulary, and a window for fixing the last dictation
+
+### Fixed
+- Installed copies of Locivox failed to start outside the source folder, because
+  `config.yaml` was not part of the package
+- Punctuation cleanup turned "hi there" into "hI there" and "10,000" into "10, 000"
+
 ## [0.4.1] - 2026-02-17
 
 ### Fixed

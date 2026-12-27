@@ -1,0 +1,70 @@
+import pytest
+
+from src.dictation.text import Vocabulary, clean, corrections, word_errors
+
+
+@pytest.mark.parametrize(
+    "heard, expected",
+    [
+        ("Um, we should go.", "We should go."),
+        ("So, uh, call me", "So, call me"),
+        ("I think, um.", "I think."),
+        ("The the report is is ready", "The report is is ready"),
+        ("I know that that is right", "I know that that is right"),
+        ("It costs 1,00,000 or 10.5", "It costs 1,00,000 or 10.5"),
+        ("hi there", "hi there"),
+        ("जल्दी जल्दी आओ", "जल्दी जल्दी आओ"),
+        ("उम्म, कल meeting है।", "कल meeting है।"),
+        ("hello , world", "hello, world"),
+        ("um", ""),
+        ("", ""),
+    ],
+)
+def test_clean(heard, expected):
+    assert clean(heard) == expected
+
+
+@pytest.fixture
+def vocabulary(tmp_path):
+    v = Vocabulary(tmp_path / "words.txt")
+    v.add("coober netes", "Kubernetes")
+    v.add("samir", "Sameer")
+    v.add("पूणे", "पुणे")
+    return v
+
+
+@pytest.mark.parametrize(
+    "heard, expected",
+    [
+        ("Deploy to Coober Netes, please", "Deploy to Kubernetes, please"),
+        ('Ask "samir".', 'Ask "Sameer".'),
+        ("samira called", "samira called"),
+        ("मैं पूणे में हूँ", "मैं पुणे में हूँ"),
+        ("the coober. Netes", "the coober. Netes"),
+    ],
+)
+def test_vocabulary(vocabulary, heard, expected):
+    assert vocabulary.apply(heard) == expected
+
+
+def test_vocabulary_is_saved(vocabulary):
+    assert Vocabulary(vocabulary.file).apply("samir") == "Sameer"
+
+
+def test_missing_vocabulary_file(tmp_path):
+    assert Vocabulary(tmp_path / "none.txt").apply("as it was") == "as it was"
+
+
+def test_corrections():
+    assert corrections("ask samir today.", "Ask Sameer today.") == [("samir", "Sameer")]
+    assert corrections("use coober netes now", "use Kubernetes now") == [
+        ("coober netes", "Kubernetes")
+    ]
+    assert corrections("same text", "same text") == []
+
+
+def test_word_errors():
+    assert word_errors("Kal subah meeting hai.", "kal subah meeting hai") == (0, 4)
+    assert word_errors("one two three", "one too three four") == (2, 3)
+    assert word_errors("कल मीटिंग है।", "कल मीटिंग है") == (0, 3)
+    assert word_errors("one two", "") == (2, 2)

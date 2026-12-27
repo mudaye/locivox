@@ -1,0 +1,154 @@
+"""
+The speech models Locivox can dictate with, and the ladder for each language.
+
+A ladder is ordered from the lightest model to the one published results suggest
+is most accurate *for that language*. That is not the same as ordering by size:
+general Whisper models do badly on Marathi at any size, so they are not on its
+ladder at all.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, List, Tuple
+
+HF = "https://huggingface.co"
+WHISPER_CPP = f"{HF}/ggerganov/whisper.cpp/resolve/main"
+INDIC = f"{HF}/NiranjanYadavIN/indicconformer-sherpa-onnx/resolve/main"
+FLEX_REPO = "omkar9896/indic-transcribe-openvino-int8"
+FLEX_PAGE = f"{HF}/{FLEX_REPO}"
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    id: str
+    name: str
+    engine: str  # whisper-cpp | sherpa-ctc | sherpa-whisper | faster-whisper | flex
+    download_mb: int
+    ram_mb: int  # rough memory needed while running
+    files: Tuple[Tuple[str, str], ...] = ()  # (local file name, URL)
+    needs_gpu: bool = False
+    # Needs an account and accepted terms, so it is never downloaded automatically.
+    gated: bool = False
+
+
+@dataclass(frozen=True)
+class Language:
+    id: str
+    name: str
+    ladder: Tuple[str, ...]
+    code: str  # language code given to the model
+    flex_mode: str = "native"  # script that Flex writes: native | mixed | romanized
+
+
+def _indic(code: str, name: str) -> ModelSpec:
+    return ModelSpec(
+        id=f"indic-{code}",
+        name=f"IndicConformer {name}",
+        engine="sherpa-ctc",
+        download_mb=190,
+        ram_mb=700,
+        files=(
+            ("model.int8.onnx", f"{INDIC}/{code}/model.int8.onnx"),
+            ("tokens.txt", f"{INDIC}/tokens.txt"),
+        ),
+    )
+
+
+def _hinglish(size: str, download_mb: int, ram_mb: int) -> ModelSpec:
+    folder = f"{INDIC}/hi-hinglish-{size}"
+    names = ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt")
+    return ModelSpec(
+        id=f"hinglish-{size}",
+        name=f"Hinglish {size.capitalize()}",
+        engine="sherpa-whisper",
+        download_mb=download_mb,
+        ram_mb=ram_mb,
+        files=tuple((n, f"{folder}/{n}") for n in names),
+    )
+
+
+def _whisper(id: str, name: str, file: str, download_mb: int, ram_mb: int) -> ModelSpec:
+    return ModelSpec(
+        id=id,
+        name=name,
+        engine="whisper-cpp",
+        download_mb=download_mb,
+        ram_mb=ram_mb,
+        files=(("model.bin", f"{WHISPER_CPP}/{file}"),),
+    )
+
+
+MODELS: Dict[str, ModelSpec] = {
+    m.id: m
+    for m in (
+        _whisper("whisper-base", "Whisper base", "ggml-base.en-q8_0.bin", 82, 350),
+        _whisper("whisper-small", "Whisper small", "ggml-small.en-q8_0.bin", 264, 800),
+        _whisper("whisper-turbo", "Whisper turbo", "ggml-large-v3-turbo-q5_0.bin", 574, 1600),
+        ModelSpec(
+            id="whisper-turbo-gpu",
+            name="Whisper turbo on GPU",
+            engine="faster-whisper",
+            download_mb=1620,
+            ram_mb=2500,
+            needs_gpu=True,
+        ),
+        _indic("hi", "Hindi"),
+        _indic("mr", "Marathi"),
+        _hinglish("swift", 150, 600),
+        _hinglish("apex", 1000, 2200),
+        ModelSpec(
+            id="flex",
+            name="Indic-Transcribe Flex",
+            engine="flex",
+            download_mb=1200,
+            ram_mb=3000,
+            gated=True,
+        ),
+    )
+}
+
+LANGUAGES: Dict[str, Language] = {
+    lang.id: lang
+    for lang in (
+        Language(
+            "english",
+            "Indian English",
+            ("whisper-base", "whisper-small", "whisper-turbo", "whisper-turbo-gpu"),
+            "en",
+        ),
+        Language("hindi", "Hindi", ("indic-hi", "flex"), "hi"),
+        Language("marathi", "Marathi", ("indic-mr", "flex"), "mr"),
+        Language(
+            "hinglish",
+            "Hinglish",
+            ("hinglish-swift", "hinglish-apex", "flex"),
+            "hi",
+            "romanized",
+        ),
+        # Only Flex writes Marathi-English speech in Latin letters. Until it is
+        # installed, the Marathi model answers in Devanagari.
+        Language("minglish", "Minglish", ("indic-mr", "flex"), "mr", "romanized"),
+        # The same two languages with Hindi and Marathi words in Devanagari.
+        Language(
+            "hinglish-devanagari", "Hinglish (Devanagari)", ("indic-hi", "flex"), "hi", "mixed"
+        ),
+        Language(
+            "minglish-devanagari", "Minglish (Devanagari)", ("indic-mr", "flex"), "mr", "mixed"
+        ),
+    )
+}
+
+
+def ladder(language: str) -> List[ModelSpec]:
+    return [MODELS[m] for m in LANGUAGES[language].ladder]
+
+
+# What the person picks from. The Devanagari variants are reached through `script`.
+SPOKEN = ("english", "hindi", "marathi", "hinglish", "minglish")
+
+
+def resolve(language: str, script: str = "latin") -> str:
+    """The language to transcribe as, given the script wanted for mixed speech."""
+    variant = f"{language}-{script}"
+    return variant if variant in LANGUAGES else language

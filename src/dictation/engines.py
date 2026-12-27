@@ -1,0 +1,145 @@
+"""
+One small wrapper per speech runtime. Each turns up to 30 seconds of 16 kHz
+mono audio into text.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import math
+from pathlib import Path
+from typing import Protocol
+
+import numpy as np
+
+from src.dictation.catalog import Language, ModelSpec
+from src.dictation.hardware import Hardware
+
+SAMPLE_RATE = 16000
+FULL_WINDOW = 1500  # Whisper's encoder window: 1500 steps cover 30 seconds
+
+
+class Engine(Protocol):
+    def transcribe(self, audio: np.ndarray, language: Language) -> str: ...
+
+
+def encoder_window(seconds: float) -> int:
+    """
+    Whisper encoder steps needed for a clip of this length.
+
+    Whisper normally pads every clip to 30 seconds. Matching the window to the
+    clip was about 3x faster on CPU with no loss of accuracy, provided there is
+    some slack: https://github.com/ggml-org/whisper.cpp/issues/1855
+    """
+    return min(FULL_WINDOW, max(384, math.ceil(seconds / 30 * FULL_WINDOW) + 128))
+
+
+def is_looping(text: str) -> bool:
+    """Whisper sometimes gets stuck repeating a phrase. Four in a row is a loop."""
+    words = text.lower().split()
+    for size in range(1, 13):
+        run = 1
+        for i in range(size, len(words) - size + 1, size):
+            run = run + 1 if words[i : i + size] == words[i - size : i] else 1
+            if run >= 4:
+                return True
+    return False
+
+
+class WhisperCppEngine:
+    def __init__(self, folder: Path, threads: int):
+        from pywhispercpp.model import Model
+
+        self._model = Model(
+            str(folder / "model.bin"),
+            n_threads=threads,
+            print_progress=False,
+            print_realtime=False,
+            print_timestamps=False,
+            no_context=True,
+            suppress_blank=True,
+        )
+
+    def _run(self, audio: np.ndarray, language: Language, window: int) -> str:
+        segments = self._model.transcribe(audio, language=language.code, audio_ctx=window)
+        return " ".join(s.text.strip() for s in segments).strip()
+
+    def transcribe(self, audio: np.ndarray, language: Language) -> str:
+        window = encoder_window(len(audio) / SAMPLE_RATE)
+        text = self._run(audio, language, window)
+        if window < FULL_WINDOW and is_looping(text):
+            text = self._run(audio, language, FULL_WINDOW)
+        return text
+
+
+class SherpaEngine:
+    def __init__(self, folder: Path, threads: int, kind: str):
+        import sherpa_onnx
+
+        if kind == "sherpa-ctc":
+            self._recognizer = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
+                model=str(folder / "model.int8.onnx"),
+                tokens=str(folder / "tokens.txt"),
+                num_threads=threads,
+            )
+        else:
+            self._recognizer = sherpa_onnx.OfflineRecognizer.from_whisper(
+                encoder=str(folder / "encoder.int8.onnx"),
+                decoder=str(folder / "decoder.int8.onnx"),
+                tokens=str(folder / "tokens.txt"),
+                language="hi",
+                num_threads=threads,
+            )
+
+    def transcribe(self, audio: np.ndarray, language: Language) -> str:
+        stream = self._recognizer.create_stream()
+        stream.accept_waveform(SAMPLE_RATE, audio)
+        self._recognizer.decode_stream(stream)
+        return stream.result.text.strip()
+
+
+class FasterWhisperEngine:
+    """Used on NVIDIA GPUs, where Whisper's 30-second padding costs little."""
+
+    def __init__(self, folder: Path):
+        from faster_whisper import WhisperModel
+
+        self._model = WhisperModel(str(folder), device="cuda", compute_type="float16")
+
+    def transcribe(self, audio: np.ndarray, language: Language) -> str:
+        segments, _ = self._model.transcribe(audio, language=language.code, beam_size=5)
+        return " ".join(s.text.strip() for s in segments).strip()
+
+
+class FlexEngine:
+    """
+    Indic-Transcribe Flex, through the inference script shipped with the model.
+    That script is third-party code. It only runs after the user has installed
+    Flex themselves, which means accepting its terms.
+    """
+
+    def __init__(self, folder: Path):
+        spec = importlib.util.spec_from_file_location(
+            "locivox_flex_inference", folder / "inference_openvino.py"
+        )
+        if spec is None or spec.loader is None:
+            raise RuntimeError("Flex is installed without its inference script")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self._model = module.IndicTranscribeOV(str(folder / "flex"), device="CPU")
+
+    def transcribe(self, audio: np.ndarray, language: Language) -> str:
+        result = self._model.transcribe(audio, lang=language.code, mode=language.flex_mode)
+        return str(result["text"]).strip()
+
+
+def create(spec: ModelSpec, folder: Path, hardware: Hardware) -> Engine:
+    if spec.engine == "whisper-cpp":
+        return WhisperCppEngine(folder, hardware.threads)
+    if spec.engine in ("sherpa-ctc", "sherpa-whisper"):
+        return SherpaEngine(folder, hardware.threads, spec.engine)
+    if spec.engine == "faster-whisper":
+        return FasterWhisperEngine(folder)
+    if spec.engine == "flex":
+        return FlexEngine(folder)
+    raise ValueError(f"Unknown engine: {spec.engine}")

@@ -1,0 +1,138 @@
+"""
+Recordings with their correct text, used only on this computer to check whether
+a new model really makes fewer mistakes for this person.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List, Sequence, Tuple
+
+import numpy as np
+
+from src.dictation.audio import RATE, load_wav, save_wav
+
+logger = logging.getLogger("locivox.dictation.clips")
+
+KEEP = 40  # per language; the oldest are deleted first
+
+SENTENCES: Dict[str, Tuple[str, ...]] = {
+    "english": (
+        "Please send me the revised budget before the meeting on Thursday.",
+        "The train from Pune was delayed by almost forty minutes this morning.",
+        "I will call the electrician and ask him to come after lunch.",
+        "Can we move the product review to next week and invite the design team?",
+        "She said the results were better than expected, but we still need more data.",
+        "Remember to pick up vegetables, milk and bread on your way home.",
+    ),
+    "hindi": (
+        "कृपया मुझे कल सुबह तक पूरी जानकारी भेज दीजिए।",
+        "आज बाज़ार में बहुत भीड़ थी इसलिए मुझे देर हो गई।",
+        "क्या आप शाम को मेरे साथ चाय पीने चलेंगे?",
+        "बच्चों ने बगीचे में नए पौधे लगाए हैं।",
+        "मुझे लगता है कि हमें इस काम के लिए और समय चाहिए।",
+        "बारिश के कारण आज का खेल रद्द कर दिया गया।",
+    ),
+    "marathi": (
+        "कृपया मला उद्या सकाळपर्यंत सगळी माहिती पाठवा.",
+        "आज बाजारात खूप गर्दी होती म्हणून मला उशीर झाला.",
+        "संध्याकाळी तुम्ही माझ्याबरोबर चहा प्यायला येणार का?",
+        "मुलांनी बागेत नवीन झाडे लावली आहेत.",
+        "मला वाटतं की या कामासाठी आपल्याला अजून वेळ हवा आहे.",
+        "पावसामुळे आजचा खेळ रद्द करण्यात आला.",
+    ),
+    "hinglish": (
+        "Kal subah meeting hai, please time par aa jana.",
+        "Maine report bhej di hai, ek baar check kar lo.",
+        "Traffic bahut zyada tha isliye main late ho gaya.",
+        "Weekend par movie dekhne ka plan hai kya?",
+        "Mera laptop slow chal raha hai, restart karna padega.",
+        "Client ko email kar do ki delivery Monday ko hogi.",
+    ),
+    "minglish": (
+        "Udya sakali meeting aahe, please velevar ye.",
+        "Mi report pathavla aahe, ekda check kar.",
+        "Traffic khup hota mhanun mala late zala.",
+        "Weekend la movie baghaycha plan aahe ka?",
+        "Maza laptop slow chalto aahe, restart karava lagel.",
+        "Client la email kar ki delivery Monday la hoil.",
+    ),
+    "hinglish-devanagari": (
+        "कल सुबह meeting है, please time पर आ जाना।",
+        "मैंने report भेज दी है, एक बार check कर लो।",
+        "Traffic बहुत ज़्यादा था इसलिए मैं late हो गया।",
+        "Weekend पर movie देखने का plan है क्या?",
+        "मेरा laptop slow चल रहा है, restart करना पड़ेगा।",
+        "Client को email कर दो कि delivery Monday को होगी।",
+    ),
+    "minglish-devanagari": (
+        "उद्या सकाळी meeting आहे, please वेळेवर ये.",
+        "मी report पाठवला आहे, एकदा check कर.",
+        "Traffic खूप होता म्हणून मला late झाला.",
+        "Weekend ला movie बघायचा plan आहे का?",
+        "माझा laptop slow चालतो आहे, restart करावा लागेल.",
+        "Client ला email कर की delivery Monday ला होईल.",
+    ),
+}
+
+
+@dataclass(frozen=True)
+class Clip:
+    audio: np.ndarray
+    text: str
+
+
+class ClipStore:
+    def __init__(self, root: Path):
+        self.root = Path(root)
+
+    def add(self, language: str, audio: np.ndarray, text: str) -> None:
+        folder = self.root / language
+        folder.mkdir(parents=True, exist_ok=True)
+        name = str(time.time_ns())
+        save_wav(folder / f"{name}.wav", audio)
+        (folder / f"{name}.json").write_text(
+            json.dumps({"text": text}, ensure_ascii=False), encoding="utf-8"
+        )
+        for old in sorted(folder.glob("*.wav"))[:-KEEP]:
+            old.with_suffix(".json").unlink(missing_ok=True)
+            old.unlink()
+
+    def load(self, language: str, newest: int = 12) -> List[Clip]:
+        clips = []
+        for file in sorted((self.root / language).glob("*.wav"))[-newest:]:
+            try:
+                text = json.loads(file.with_suffix(".json").read_text(encoding="utf-8"))["text"]
+                clips.append(Clip(load_wav(file), text))
+            except (OSError, ValueError, KeyError, EOFError) as e:
+                logger.warning("Skipping unreadable clip %s: %s", file.name, e)
+        return clips
+
+    def count(self, language: str) -> int:
+        return len(list((self.root / language).glob("*.wav")))
+
+
+def realistic(clips: Sequence[np.ndarray], samples: int = 5) -> List[np.ndarray]:
+    """
+    Join short clips into pieces of about ten seconds. Speed on short clips does
+    not predict speed on longer ones, and ten seconds is what the limit is about.
+    """
+    joined: List[np.ndarray] = []
+    pending: List[np.ndarray] = []
+    length = 0
+    for clip in clips:
+        if length and length + len(clip) > 25 * RATE:
+            joined.append(np.concatenate(pending))
+            pending, length = [], 0
+        pending.append(clip)
+        length += len(clip)
+        if length >= 9 * RATE:
+            joined.append(np.concatenate(pending))
+            pending, length = [], 0
+    if length >= 5 * RATE or (pending and not joined):
+        joined.append(np.concatenate(pending))
+    return joined[-samples:]

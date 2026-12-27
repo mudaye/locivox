@@ -1,0 +1,131 @@
+"""
+Tidying dictated text: filler words, spacing, and the person's own vocabulary.
+
+Every rule here is one that cannot change the meaning. In particular, words
+repeated in Hindi and Marathi are left alone, because "जल्दी जल्दी" is not a stutter.
+"""
+
+from __future__ import annotations
+
+import difflib
+import re
+import unicodedata
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+from src.vocabulary import VocabularyManager
+
+FILLERS = frozenset(
+    "um umm ummm uh uhh uhhh uhm erm hmm hmmm mhm उम्म उम्मम अम्म हम्म हम्मम".split()
+)
+# Doubling these in English is always a stumble. "That that" and "had had" can be right.
+STUTTERS = frozenset("the a an i to and of my we you it's i'm".split())
+
+EDGE = ".,!?;:\"'()[]{}…।“”‘’"
+
+
+def _bare(word: str) -> str:
+    return word.strip(EDGE).lower()
+
+
+def clean(text: str) -> str:
+    words: List[str] = []
+    capitalise = False
+    for word in text.split():
+        bare = _bare(word)
+        if bare in FILLERS:
+            # "Um, we should go" becomes "We should go". A full stop is kept.
+            capitalise = capitalise or word[:1].isupper()
+            ending = word[len(word.rstrip(".!?।")) :]
+            if ending and words and words[-1][-1] not in ".!?।":
+                words[-1] = words[-1].rstrip(",;:") + ending
+            continue
+        if words and bare in STUTTERS and word.lower() == words[-1].lower():
+            continue
+        if capitalise:
+            word = word[:1].upper() + word[1:]
+            capitalise = False
+        words.append(word)
+    return re.sub(r"\s+([,.!?;:।])(?=\s|$)", r"\1", " ".join(words))
+
+
+class Vocabulary:
+    """
+    Exact replacements the person has asked for, stored in Locivox's usual
+    vocabulary format. Nothing is matched by similarity: a wrong guess in a
+    dictated message is worse than a missed correction.
+    """
+
+    def __init__(self, file: Path):
+        self.file = Path(file)
+        self.reload()
+
+    def reload(self) -> None:
+        manager = VocabularyManager({"vocabulary": {"enabled": True}})
+        if self.file.exists():
+            manager.load_from_file(str(self.file))
+        self._replacements: Dict[Tuple[str, ...], str] = {
+            tuple(wrong.lower().split()): right for wrong, right in manager.replacements.items()
+        }
+        self._longest = max((len(k) for k in self._replacements), default=0)
+
+    def apply(self, text: str) -> str:
+        # Compared word by word rather than with regex \b, which treats Devanagari
+        # vowel signs as word breaks.
+        words = text.split()
+        out: List[str] = []
+        i = 0
+        while i < len(words):
+            for size in range(min(self._longest, len(words) - i), 0, -1):
+                span = words[i : i + size]
+                right = self._replacements.get(tuple(_bare(w) for w in span))
+                # Do not match across a sentence break.
+                if right and all(w[-1] not in EDGE for w in span[:-1]):
+                    before = span[0][: len(span[0]) - len(span[0].lstrip(EDGE))]
+                    after = span[-1][len(span[-1].rstrip(EDGE)) :]
+                    out.append(before + right + after)
+                    i += size
+                    break
+            else:
+                out.append(words[i])
+                i += 1
+        return " ".join(out)
+
+    def add(self, wrong: str, right: str) -> None:
+        wrong, right = " ".join(wrong.split()), " ".join(right.split())
+        if not wrong or not right:
+            raise ValueError("Both the wrong and the right words are needed")
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.file, "a", encoding="utf-8") as f:
+            f.write(f"\ncorrect: {right}\n- {wrong}\n")
+        self.reload()
+
+
+def corrections(before: str, after: str) -> List[Tuple[str, str]]:
+    """The short word swaps between a dictation and its corrected version."""
+    a, b = before.split(), after.split()
+    matcher = difflib.SequenceMatcher(None, [_bare(w) for w in a], [_bare(w) for w in b], False)
+    found = []
+    for kind, a0, a1, b0, b1 in matcher.get_opcodes():
+        if kind == "replace" and a1 - a0 <= 3 and b1 - b0 <= 3:
+            wrong = " ".join(w.strip(EDGE) for w in a[a0:a1]).strip()
+            right = " ".join(w.strip(EDGE) for w in b[b0:b1]).strip()
+            if wrong and right:
+                found.append((wrong, right))
+    return found
+
+
+def _plain_words(text: str) -> List[str]:
+    text = unicodedata.normalize("NFC", text).lower()
+    return "".join(" " if unicodedata.category(c)[0] in "PS" else c for c in text).split()
+
+
+def word_errors(expected: str, heard: str) -> Tuple[int, int]:
+    """(words wrong, words expected), ignoring case and punctuation."""
+    want, got = _plain_words(expected), _plain_words(heard)
+    row = list(range(len(got) + 1))
+    for i, w in enumerate(want, 1):
+        previous, row[0] = row[0], i
+        for j, g in enumerate(got, 1):
+            previous, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, previous + (w != g))
+    return row[-1], len(want)

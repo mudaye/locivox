@@ -120,3 +120,23 @@ class TestPrintFunctions:
         captured = capsys.readouterr()
         assert "Error message" in captured.out
         assert "[ERROR]" in captured.out.upper()
+
+
+class TestInstalledDefaults:
+    """An installed Locivox has no config.yaml in the current folder"""
+
+    def test_packaged_defaults_match_the_repository(self):
+        root = Path(__file__).parent.parent
+        packaged = (root / 'src' / 'default_config.yaml').read_text(encoding='utf-8')
+        assert packaged == (root / 'config.yaml').read_text(encoding='utf-8')
+
+    def test_personal_config_is_created_and_reused(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        for name in ('user_config_dir', 'user_data_dir'):
+            monkeypatch.setattr(f'platformdirs.{name}', lambda *a, **k: str(tmp_path / 'home'))
+        config = load_config()
+        assert config['model']['engine'] == 'faster-whisper'
+        assert Path(config['output']['directory']).is_absolute()
+        personal = tmp_path / 'home' / 'config.yaml'
+        personal.write_text('model: {size: small}', encoding='utf-8')
+        assert load_config() == {'model': {'size': 'small'}}

@@ -12,6 +12,8 @@ from PyQt6.QtCore import Qt, pyqtSignal
 import logging
 import yaml
 
+from src.utils import config_file
+
 
 class SettingsDialog(QDialog):
     """Settings dialog for configuring Locivox"""
@@ -430,7 +432,7 @@ class SettingsDialog(QDialog):
             self.config['analytics']['export_dir'] = self.analytics_export_dir.text() or './analytics'
             
             # Save to file
-            with open('config.yaml', 'w') as f:
+            with open(config_file(), 'w') as f:
                 yaml.dump(self.config, f, default_flow_style=False, sort_keys=False)
             
             # Update original config

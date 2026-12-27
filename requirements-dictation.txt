@@ -1,0 +1,14 @@
+# Everything "locivox-dictate" needs. Much smaller than requirements.txt: no PyTorch.
+numpy>=1.24
+pywhispercpp>=1.5
+sherpa-onnx>=1.12
+sounddevice>=0.4.6
+pynput>=1.7.7
+pystray>=0.19.5
+pillow>=10
+pyperclip>=1.8
+psutil>=5.9
+platformdirs>=4
+pyyaml>=6
+colorama>=0.4.6
+jellyfish>=1.0

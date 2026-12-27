@@ -1,0 +1,186 @@
+"""Recording from the microphone, and cutting long speech at natural pauses."""
+
+from __future__ import annotations
+
+import threading
+import wave
+from pathlib import Path
+from typing import List, Optional
+
+import numpy as np
+
+RATE = 16000
+FRAME = RATE * 30 // 1000  # 30 ms
+
+MIN_SEGMENT = 8.0  # do not cut shorter than this: short pieces cost more overall
+MAX_SEGMENT = 25.0  # models take at most 30 seconds
+PAUSE = 0.5
+
+
+def loudness(audio: np.ndarray) -> np.ndarray:
+    """RMS of each 30 ms frame."""
+    whole = len(audio) // FRAME * FRAME
+    frames = audio[:whole].reshape(-1, FRAME)
+    return np.sqrt(np.mean(frames * frames, axis=1)) if len(frames) else np.zeros(0)
+
+
+def _quiet_level(levels: np.ndarray) -> float:
+    return max(0.004, 2.5 * float(np.percentile(levels, 10)))
+
+
+def has_speech(audio: np.ndarray) -> bool:
+    """
+    False for silence and steady background noise. Whisper invents words for
+    those, so they must never reach it.
+    """
+    levels = loudness(audio)
+    return len(levels) > 0 and int(np.sum(levels > _quiet_level(levels))) >= 4
+
+
+def cut_point(audio: np.ndarray) -> Optional[int]:
+    """Where to end a segment, in samples, or None to keep listening."""
+    seconds = len(audio) / RATE
+    if seconds < MIN_SEGMENT:
+        return None
+    levels = loudness(audio)
+    tail = int(PAUSE * RATE / FRAME)
+    if np.all(levels[-tail:] < _quiet_level(levels)):
+        return len(audio)
+    if seconds < MAX_SEGMENT:
+        return None
+    # No pause at all: cut at the quietest moment of the last five seconds.
+    recent = levels[-int(5 * RATE / FRAME) :]
+    smooth = np.convolve(recent, np.ones(5) / 5, mode="same")[2:-2]
+    return (len(levels) - len(recent) + 2 + int(np.argmin(smooth))) * FRAME
+
+
+class Segmenter:
+    """Collects audio and hands back finished segments."""
+
+    def __init__(self) -> None:
+        self._parts: List[np.ndarray] = []
+        self._length = 0
+        self._checked = 0
+        self._lock = threading.Lock()
+
+    def add(self, audio: np.ndarray) -> Optional[np.ndarray]:
+        with self._lock:
+            self._parts.append(audio)
+            self._length += len(audio)
+            # Look for a pause four times a second, not on every tiny block.
+            if self._length < MIN_SEGMENT * RATE or self._length - self._checked < RATE // 4:
+                return None
+            self._checked = self._length
+            pending = np.concatenate(self._parts)
+            cut = cut_point(pending)
+            if cut is None:
+                self._parts = [pending]
+                return None
+            self._parts, self._length, self._checked = [pending[cut:]], len(pending) - cut, 0
+            return pending[:cut]
+
+    def finish(self) -> np.ndarray:
+        with self._lock:
+            rest = np.concatenate(self._parts) if self._parts else np.zeros(0, np.float32)
+            self._parts, self._length, self._checked = [], 0, 0
+            return rest
+
+
+def find_microphone(name: str) -> Optional[int]:
+    if not name:
+        return None
+    import sounddevice as sd
+
+    for index, device in enumerate(sd.query_devices()):
+        if device["max_input_channels"] > 0 and name.lower() in device["name"].lower():
+            return index
+    raise ValueError(f"No microphone matches '{name}'. See: locivox-dictate microphones")
+
+
+class Microphone:
+    """Open only while recording, so the system's microphone light stays truthful."""
+
+    def __init__(self, name: str = ""):
+        self.name = name
+        self._stream = None
+
+    def start(self, on_audio) -> None:
+        import sounddevice as sd
+
+        device = find_microphone(self.name)
+        try:
+            self._open(sd, device, RATE, lambda block: on_audio(block))
+        except sd.PortAudioError:
+            # Many Windows microphones refuse 16 kHz. Record at their own rate.
+            native = int(sd.query_devices(device, "input")["default_samplerate"])
+            resampler = Resampler(native)
+            self._open(sd, device, native, lambda block: on_audio(resampler(block)))
+
+    def _open(self, sd, device, rate, deliver) -> None:
+        def callback(block, frames, time, status):
+            deliver(block[:, 0].copy())
+
+        stream = sd.InputStream(
+            samplerate=rate,
+            channels=1,
+            dtype="float32",
+            device=device,
+            blocksize=rate // 20,
+            callback=callback,
+        )
+        try:
+            stream.start()
+        except Exception:
+            stream.close()
+            raise
+        self._stream = stream
+
+    def stop(self) -> None:
+        stream, self._stream = self._stream, None
+        if stream is not None:
+            stream.stop()
+            stream.close()
+
+
+class Resampler:
+    """Streaming conversion to 16 kHz: a low-pass filter, then interpolation."""
+
+    TAPS = 63
+
+    def __init__(self, rate: int):
+        self.step = rate / RATE
+        cutoff = min(0.5, 0.45 / self.step)
+        n = np.arange(self.TAPS) - (self.TAPS - 1) / 2
+        kernel = 2 * cutoff * np.sinc(2 * cutoff * n) * np.hamming(self.TAPS)
+        self._kernel = (kernel / kernel.sum()).astype(np.float32)
+        self._history = np.zeros(self.TAPS - 1, np.float32)
+        self._last = 0.0  # final filtered sample of the previous block
+        self._position = 1.0  # next output, counted in input samples from `_last`
+
+    def __call__(self, block: np.ndarray) -> np.ndarray:
+        joined = np.concatenate([self._history, block])
+        self._history = joined[len(joined) - (self.TAPS - 1) :]
+        filtered = np.convolve(joined, self._kernel, mode="valid")
+        samples = np.concatenate([[self._last], filtered])
+        at = np.arange(self._position, len(filtered) + 1e-9, self.step)
+        self._position = (at[-1] + self.step if len(at) else self._position) - len(filtered)
+        self._last = float(filtered[-1]) if len(filtered) else self._last
+        return np.interp(at, np.arange(len(samples)), samples).astype(np.float32)
+
+
+def save_wav(file: Path, audio: np.ndarray) -> None:
+    with wave.open(str(file), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
+
+
+def load_wav(file: Path) -> np.ndarray:
+    with wave.open(str(file), "rb") as w:
+        if w.getsampwidth() != 2:
+            raise ValueError("Only 16-bit WAV files are supported")
+        data = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float32) / 32768
+        data = data.reshape(-1, w.getnchannels()).mean(axis=1).astype(np.float32)
+        rate = w.getframerate()
+    return data if rate == RATE else Resampler(rate)(data)

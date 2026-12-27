@@ -6,7 +6,20 @@ Locivox (Latin: *loci* = local, *vox* = voice) is an open-source STT system desi
 
 ---
 
-## ✨ Features (Phase 1 - MVP)
+## 🎙️ Dictate into any app
+
+Hold a key, speak, let go. The text appears wherever your cursor is, and your voice never
+leaves the computer. See **[DICTATION.md](DICTATION.md)** for setup, languages and settings.
+
+```bash
+pip install -r requirements-dictation.txt
+python -m src.dictation setup
+python -m src.dictation
+```
+
+---
+
+## ✨ Transcription features
 
 - ✅ **Real-time microphone capture** with configurable settings
 - ✅ **Multiple STT engines**: Faster-Whisper (recommended) and OpenAI-Whisper
@@ -206,10 +219,11 @@ where python  # Windows
 
 ## 🗺️ Roadmap
 
-- [x] **Phase 1: MVP CLI** (You are here!)
-- [ ] **Phase 2: Real-time streaming** with chunked processing
-- [ ] **Phase 3: Enhanced CLI** with speaker diarization, multiple formats
-- [ ] **Phase 4: GUI Desktop App** with Electron/PyQt
+- [x] **Phase 1: MVP CLI**
+- [x] **Phase 2: Real-time streaming** with chunked processing
+- [x] **Phase 3: Batch processing, folder watching and custom vocabulary**
+- [x] **Phase 4: GUI Desktop App** with PyQt6
+- [x] **Dictation into any app** in Indian English, Hindi, Marathi, Hinglish and Minglish
 - [ ] **Phase 5: Advanced features** (translation, punctuation, custom vocabulary)
 - [ ] **Phase 6: Multi-platform distribution** with installers
 

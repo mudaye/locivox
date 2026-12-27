@@ -1,0 +1,115 @@
+# Dictation
+
+Hold a key, speak, let go. Locivox transcribes on your computer and pastes the text into the
+app in front. It needs the internet only to download models.
+
+## Set up
+
+You need [Python](https://www.python.org/downloads/) 3.9 or newer.
+
+**On Windows**, double-click `start-dictation.bat`. The first time, it installs what is needed
+and runs the setup. After that it just starts Locivox.
+
+**Anywhere else**, or to do it by hand, in the Locivox folder:
+
+```bash
+python -m venv venv
+venv\Scripts\activate            # Windows
+source venv/bin/activate         # macOS and Linux
+pip install -r requirements-dictation.txt
+python -m src.dictation setup
+python -m src.dictation
+```
+
+`setup` asks for your main language and where to keep models, then offers to record six
+sentences. Recording them lets Locivox check which model hears *you* best. They stay on your
+computer. If your system drive is small, choose a folder on another drive.
+
+If Locivox is installed as a package with `pip install "locivox[dictation]"`, use
+`locivox-dictate` in place of `python -m src.dictation`.
+
+## Use
+
+| Computer | Hold to dictate |
+| --- | --- |
+| Windows | Ctrl + Win |
+| macOS | Ctrl + Option |
+| Linux | Ctrl + Alt |
+
+- The tray icon is green when ready, red while recording and amber while transcribing.
+- Press Esc, or any other key, while holding to cancel.
+- Right-click the icon to change language, or to fix the last dictation. Tick a correction
+  there and Locivox always makes it from then on.
+- **macOS** asks for the Microphone, Accessibility and Input Monitoring permissions.
+- **Linux on Wayland** hides hotkeys from apps. Bind a system shortcut to
+  `python -m src.dictation toggle`, and install `wtype` for pasting.
+
+## Languages and models
+
+Each language starts on its first model and moves right only when that is an improvement.
+
+| Language | Models, lightest first |
+| --- | --- |
+| Indian English | Whisper base, Whisper small, Whisper turbo, Whisper turbo on an NVIDIA GPU |
+| Hindi | IndicConformer Hindi, Flex |
+| Marathi | IndicConformer Marathi, Flex |
+| Hinglish | Hinglish Swift, Hinglish Apex, Flex |
+| Minglish | IndicConformer Marathi (writes Devanagari), Flex |
+
+Hinglish is written as "kal meeting hai". For "कल meeting है", choose *Write Hindi and Marathi
+words in Devanagari* in the tray menu. That needs Flex to keep English words in Latin letters.
+
+### How upgrades work
+
+While the computer is idle and plugged in, Locivox tests the next model on your speech. It
+moves up only if both are true:
+
+1. Text appears within 2 seconds of a 10-second sentence, with some time to spare.
+2. The model makes fewer mistakes on your test sentences. If you have not recorded any,
+   Locivox relies on published results instead and tests speed only.
+
+If more than 1 dictation in 10 goes over the limit, it steps back down. Models over 600 MB are
+offered in the tray menu but never downloaded unasked.
+
+```bash
+python -m src.dictation status            # what is in use, and what is next
+python -m src.dictation test hindi        # test now instead of waiting
+python -m src.dictation install hinglish-apex
+python -m src.dictation use english whisper-small
+python -m src.dictation transcribe clip.wav --model whisper-base
+```
+
+### Adding Flex for Hinglish and Minglish
+
+[Indic-Transcribe Flex](https://huggingface.co/bodhan-ai/indic-transcribe-flex) by Bodhan AI
+and AI4Bharat has its own licence, so you have to accept it yourself:
+
+1. Sign in to Hugging Face and accept the terms on the
+   [CPU version's page](https://huggingface.co/omkar9896/indic-transcribe-openvino-int8).
+2. Run `pip install -r requirements-flex.txt`, then `hf auth login`.
+3. Run `python -m src.dictation install flex`. This also downloads a Python script by the
+   publisher of the CPU version, which Locivox runs to use the model.
+4. Run the `pip install` command it prints.
+
+## Settings
+
+Change one with `python -m src.dictation set NAME VALUE`, then restart Locivox.
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| `hotkey` | see above | For example `"<ctrl>+<alt>"` or `"<f9>"` |
+| `mode` | `hold` | `toggle` starts and stops with a press |
+| `paste_keys` | `ctrl+v` | `ctrl+shift+v` suits many terminals |
+| `time_limit` | `2.0` | Seconds allowed after a 10-second sentence |
+| `auto_upgrade` | `on` | Test better models when idle |
+| `max_download_mb` | `600` | Largest model to download unasked |
+| `save_clips` | `off` | Keep the recordings you correct, to judge future upgrades |
+| `microphone` | system default | Part of a name from `python -m src.dictation microphones` |
+| `models_dir` | app data | Where models are kept |
+
+## Privacy
+
+Speech and text stay on the computer. Recordings are saved only during `setup`, or when you
+correct a dictation with `save_clips` on. The last few recordings are held in memory for
+testing models, and are gone when Locivox closes. The log holds timings, never your words.
+Dictated text passes through the clipboard, and the text that was there is put back after.
