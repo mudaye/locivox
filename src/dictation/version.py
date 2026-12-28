@@ -55,14 +55,16 @@ def download() -> bytes:
 def update(root: Path = ROOT) -> None:
     """Replace the program files. Settings, models and recordings live elsewhere."""
     if (root / ".git").exists():
-        raise RuntimeError("This is a git checkout. Update it with: git pull")
-    if not (root / "start-dictation.bat").exists():
+        # Stays on the person's branch, and stops rather than touch changes of their own.
+        subprocess.run(["git", "pull", "--ff-only"], cwd=root, check=True)
+    elif not (root / "start-dictation.bat").exists():
         raise RuntimeError("Locivox was installed as a package. Update it with pip.")
-    with tempfile.TemporaryDirectory() as temporary:
-        with zipfile.ZipFile(io.BytesIO(download())) as archive:
-            archive.extractall(temporary)
-        (new,) = Path(temporary).iterdir()
-        # Files are added or replaced, never removed, in case the person keeps some here.
-        shutil.copytree(new, root, dirs_exist_ok=True)
+    else:
+        with tempfile.TemporaryDirectory() as temporary:
+            with zipfile.ZipFile(io.BytesIO(download())) as archive:
+                archive.extractall(temporary)
+            (new,) = Path(temporary).iterdir()
+            # Files are added or replaced, never removed, in case the person keeps some here.
+            shutil.copytree(new, root, dirs_exist_ok=True)
     requirements = str(root / "requirements-dictation.txt")
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", requirements], check=True)

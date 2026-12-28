@@ -32,7 +32,7 @@ If Locivox is installed as a package with `pip install "locivox[dictation]"`, us
 ### Update
 
 On Windows, double-click `update-dictation.bat`. It closes Locivox, gets the newest version and
-starts it again. Your settings, models and recordings are kept. The version is shown when
+starts it again. In a copy made with `git clone` it runs `git pull` on your branch. Your settings, models and recordings are kept. The version is shown when
 Locivox starts and in the tray menu.
 
 ## Use

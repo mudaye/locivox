@@ -35,10 +35,38 @@ def test_update_replaces_the_program_and_nothing_else(folder, monkeypatch):
     assert "pip" in commands[0]
 
 
-def test_git_checkout_is_never_overwritten(folder):
-    (folder / ".git").mkdir()
-    with pytest.raises(RuntimeError, match="git pull"):
-        version.update(folder)
+def test_git_copy_is_pulled_and_the_persons_changes_are_kept(tmp_path, monkeypatch):
+    real, commands = subprocess.run, []
+
+    def run(command, **options):
+        commands.append(command)
+        return real(command, **options) if command[0] == "git" else None
+
+    def git(folder, *command):
+        identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+        real(["git", *identity, *command], cwd=folder, check=True, capture_output=True)
+
+    def publish(text):
+        (source / "program.txt").write_text(text)
+        git(source, "add", ".")
+        git(source, "commit", "-m", text)
+
+    source, copy = tmp_path / "source", tmp_path / "copy"
+    source.mkdir()
+    git(source, "init")
+    publish("old")
+    git(tmp_path, "clone", str(source), str(copy))
+    publish("new")
+    monkeypatch.setattr(subprocess, "run", run)
+    version.update(copy)
+    assert (copy / "program.txt").read_text() == "new"
+    assert "pip" in commands[-1]
+
+    (copy / "program.txt").write_text("mine")
+    publish("newer")
+    with pytest.raises(subprocess.CalledProcessError):
+        version.update(copy)
+    assert (copy / "program.txt").read_text() == "mine"
 
 
 def test_branches_without_dictation_are_passed_over(monkeypatch):
