@@ -1,0 +1,197 @@
+"""
+Builds src/dictation/latin_data, which src/dictation/latin.py uses to write Hindi and
+Marathi in Latin letters. Only needed to change that data.
+
+    pip install pyarrow numpy
+    python tools/build_latin_data.py FOLDER
+
+FOLDER holds these downloads. Their licences are in src/dictation/latin_data/README.md.
+
+    dakshina_dataset_v1.0/  https://github.com/google-research-datasets/dakshina, unpacked
+    soda.parquet            https://huggingface.co/datasets/allenai/soda, train.parquet
+    fineweb.parquet         https://huggingface.co/datasets/HuggingFaceFW/fineweb, the first
+                            60 row groups of sample/10BT/000_00000.parquet, "text" column
+    cmudict.dict            https://github.com/cmusphinx/cmudict
+"""
+
+from __future__ import annotations
+
+import collections
+import gzip
+import math
+import multiprocessing
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.dictation.latin import DATA, encode, skeleton, spell  # noqa: E402
+
+VOCABULARY = 40_000
+MIN_PAIR = 6  # times two words must follow each other to be kept
+TOKEN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?|[.!?;:,\n]")
+DEVANAGARI = re.compile("[\u0900-\u0963\u0970-\u097f\u200d]+")
+
+# English sounds as Indian speakers usually say them, in the letters of latin.SOUNDS.
+ARPABET = {
+    "AA": "O", "AE": "E", "AH": "a", "AO": "O", "AW": "Au", "AY": "Ai", "EH": "e", "ER": "ar",
+    "EY": "e", "IH": "i", "IY": "i", "OW": "o", "OY": "Oi", "UH": "u", "UW": "u", "B": "b",
+    "CH": "c", "D": "D", "DH": "d", "F": "f", "G": "g", "HH": "h", "JH": "j", "K": "k",
+    "L": "l", "M": "m", "N": "n", "NG": "ng", "P": "p", "R": "r", "S": "s", "SH": "S",
+    "T": "T", "TH": "H", "V": "v", "W": "v", "Y": "y", "Z": "z", "ZH": "S",
+}  # fmt: skip
+ALSO_HEARD = {"what": "veT", "of": "Of"}  # often written "व्हेट" and "ऑफ"
+
+
+def as_spelled(word: str) -> str:
+    """
+    A word read letter by letter. The speech models often write English this way:
+    "have always been" comes out as "हवे अल्वएसे बेन".
+    """
+    word = re.sub("^([^aeiouy]+)y$", r"\1Ai", word)  # "my", "try"
+    for pattern, sounds in (
+        ("'", ""), ("tch", "c"), ("ch", "c"), ("ck", "k"), ("sh", "S"), ("ph", "f"), ("th", "H"),
+        ("wh", "v"), ("ee", "i"), ("oo", "u"), ("c(?=[eiy])", "s"), ("[cq]", "k"), ("x", "ks"),
+        ("w", "v"), ("y(?=[aeiou])", "y"), ("(?<=.)y", "i"), (r"([bdfgklmnprstz])\1", r"\1"),
+        ("t", "T"), ("d", "D"), ("(?<=[^aeiouAiu])e$", "e"),
+    ):  # fmt: skip
+        word = re.sub(pattern, sounds, word)
+    return word
+
+
+def count(job):
+    import pyarrow.parquet as pq
+
+    file, column, start, rows = job
+    texts = pq.ParquetFile(file).read(columns=[column]).column(0).slice(start, rows).to_pylist()
+    words, pairs, forms = (collections.Counter() for _ in range(3))
+    for text in texts:
+        previous = ""
+        text = text if isinstance(text, str) else "\n".join(text)
+        for token in TOKEN.findall(text.replace("’", "'")):
+            if not token[0].isalpha():
+                previous = previous if token == "," else ""
+                continue
+            word = token.lower()
+            words[word] += 1
+            if previous:  # the first word of a sentence is always capitalised
+                pairs[previous, word] += 1
+                forms[token] += 1
+            previous = word
+    return file, words, pairs, forms
+
+
+def english(folder: Path) -> None:
+    soda, web = str(folder / "soda.parquet"), str(folder / "fineweb.parquet")
+    jobs = [(soda, "dialogue", i * 70_000, 70_000) for i in range(6)]
+    jobs += [(web, "text", i * 7_500, 7_500) for i in range(8)]
+    words = {soda: collections.Counter(), web: collections.Counter()}
+    pairs, forms = collections.Counter(), collections.Counter()
+    with multiprocessing.Pool(4) as pool:
+        for file, some_words, some_pairs, some_forms in pool.imap_unordered(count, jobs):
+            words[file].update(some_words)
+            pairs.update({k: v for k, v in some_pairs.items() if v > 1})
+            if file == web:
+                forms.update(some_forms)
+
+    says = collections.defaultdict(set)
+    for line in (folder / "cmudict.dict").read_text(encoding="utf-8").splitlines():
+        word, *sounds = line.split("#")[0].split()
+        says[word.split("(")[0]].add("".join(ARPABET[s.rstrip("012")] for s in sounds))
+    for word, sounds in ALSO_HEARD.items():
+        says[word].add(sounds)
+
+    totals = {file: sum(c.values()) for file, c in words.items()}
+    # Dictation is closer to conversation than to web pages, which add the rarer words.
+    share = {
+        w: 0.6 * words[soda][w] / totals[soda] + 0.4 * words[web][w] / totals[web]
+        for w in {*words[soda], *words[web]}
+        if (len(w) > 1 or w in "ai")
+        and (words[soda][w] + words[web][w] >= (5 if w in says else 40))
+        and (w in says or re.search("[aeiouy]", w))
+    }
+    vocabulary = sorted(share, key=lambda w: (-share[w], w))[:VOCABULARY]
+    number = {w: i for i, w in enumerate(vocabulary)}
+
+    def usual_form(word: str) -> str:
+        options = {word, word.capitalize(), word.upper()}
+        best = max(sorted(options), key=lambda form: forms[form])
+        return best if forms[best] > 0.75 * sum(forms[o] for o in options) else word
+
+    entries = sorted(
+        (skeleton(sounds), number[w], sounds)
+        for w in vocabulary
+        for sounds in {*says[w], as_spelled(w)}
+        if sounds
+    )
+    codes, lengths = encode([sounds for _, _, sounds in entries])
+    skeletons = [s for s, _, _ in entries]
+    starts = [i for i, s in enumerate(skeletons) if i == 0 or s != skeletons[i - 1]]
+
+    kept = sorted(
+        (number[a] * len(vocabulary) + number[b], a, n)
+        for (a, b), n in pairs.items()
+        if n >= MIN_PAIR and a in number and b in number
+    )
+    seen = {w: words[soda][w] + words[web][w] for w in vocabulary}
+    np.savez_compressed(
+        DATA / "english.npz",
+        words=np.frombuffer("\n".join(map(usual_form, vocabulary)).encode(), np.uint8),
+        share=np.array([math.log(share[w]) for w in vocabulary], np.float32),
+        codes=codes,
+        lengths=lengths.astype(np.int8),
+        word_of=np.array([n for _, n, _ in entries], np.uint16),
+        skeletons=np.frombuffer("\n".join(skeletons[i] for i in starts).encode(), np.uint8),
+        starts=np.array([*starts, len(entries)], np.int32),
+        pairs=np.array([k for k, _, _ in kept], np.uint32),
+        follows=np.array([n / seen[a] for _, a, n in kept], np.float16),
+    )
+    print(len(vocabulary), "English words,", len(kept), "pairs")
+
+
+def native(folder: Path, language: str) -> None:
+    dakshina = folder / "dakshina_dataset_v1.0" / language
+    spellings = collections.defaultdict(collections.Counter)
+    for part in ("train", "dev", "test"):
+        file = dakshina / "lexicons" / f"{language}.translit.sampled.{part}.tsv"
+        for line in file.read_text(encoding="utf-8").splitlines():
+            word, latin, times = line.split("\t")
+            spellings[word][latin] += int(times)
+    # People also spelled whole sentences, which shows how they write common words.
+    file = dakshina / "romanized" / f"{language}.romanized.rejoined.aligned.cased_nopunct.tsv"
+    for line in file.read_text(encoding="utf-8").splitlines():
+        word, _, latin = line.partition("\t")
+        if DEVANAGARI.fullmatch(word) and re.fullmatch("[A-Za-z]+", latin):
+            spellings[word][latin.lower()] += 1
+
+    seen = collections.Counter()
+    file = f"{language}.wiki-filt.train.text.shuf.txt.gz"
+    with gzip.open(dakshina / "native_script_wikipedia" / file, "rt", encoding="utf-8") as lines:
+        for line in lines:
+            seen.update(DEVANAGARI.findall(line))
+    total = sum(seen.values())
+
+    rows = []
+    for word in sorted({*spellings, *(w for w, n in seen.items() if n >= 5)}):
+        guess = spell(word, language)
+        options = spellings.get(word)
+        # Among equally common spellings, prefer the plainest.
+        best = max(options, key=lambda o: (options[o], o == guess, -len(o), o)) if options else ""
+        if language == "mr" and word.endswith("ं"):
+            best = re.sub("[nm]$", "", best)  # "असं" is "asa": the dot only marks a vowel
+        best = re.sub("aa$", "a", best)
+        rows.append(f"{word}\t{'' if best == guess else best}\t{seen[word]}")
+    data = "\n".join([str(total), *rows]).encode()
+    (DATA / f"{language}.tsv.gz").write_bytes(gzip.compress(data, 9, mtime=0))
+    print(len(rows), language, "words,", len(spellings), "with known spellings")
+
+
+if __name__ == "__main__":
+    DATA.mkdir(exist_ok=True)
+    source = Path(sys.argv[1])
+    english(source)
+    for code in ("hi", "mr"):
+        native(source, code)

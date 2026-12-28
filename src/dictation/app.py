@@ -253,12 +253,12 @@ class App:
         for choice in SPOKEN:
             yield language(choice)
         yield item(
-            "Write Hindi and Marathi words in Devanagari",
+            "Write Hindi and Marathi in Devanagari",
             lambda: self._change(
                 script="latin" if self.settings.script == "devanagari" else "devanagari"
             ),
             checked=lambda _: self.settings.script == "devanagari",
-            visible=self.settings.language in ("hinglish", "minglish"),
+            visible=self.settings.language != "english",
         )
         yield menu.SEPARATOR
         keys = readable(self.settings.hotkey)

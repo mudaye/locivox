@@ -106,10 +106,10 @@ def run(args) -> int:
 
 
 def setup(args) -> int:
+    import numpy as np
+
     from src.dictation.audio import Microphone, has_speech
     from src.dictation.clips import SENTENCES, ClipStore
-
-    import numpy as np
 
     _not_while_running()
     settings = Settings.load()
@@ -292,7 +292,8 @@ def change(args) -> int:
 def transcribe(args) -> int:
     from src.dictation import engines
     from src.dictation.audio import RATE, load_wav
-    from src.dictation.text import Vocabulary, clean
+    from src.dictation.latin import tidy
+    from src.dictation.text import Vocabulary
 
     settings, store, ladder = _parts()
     language = resolve(args.language or settings.language, settings.script)
@@ -305,6 +306,6 @@ def transcribe(args) -> int:
     start = time.perf_counter()
     text = engine.transcribe(audio, LANGUAGES[language], vocabulary.names)
     took = time.perf_counter() - start
-    print(vocabulary.apply(clean(text)))
+    print(vocabulary.apply(tidy(text, LANGUAGES[language])))
     print(f"[{spec.name}: {len(audio) / RATE:.1f} s of speech in {took:.2f} s]", file=sys.stderr)
     return 0

@@ -29,7 +29,7 @@ def _default_hotkey() -> str:
 @dataclass
 class Settings:
     language: str = "english"
-    script: str = "latin"  # for Hinglish and Minglish: latin | devanagari
+    script: str = "latin"  # for all but English: latin | devanagari
     hotkey: str = field(default_factory=_default_hotkey)
     mode: str = "hold"  # hold | toggle
     paste_keys: str = "ctrl+v"  # ctrl+v | ctrl+shift+v | shift+insert

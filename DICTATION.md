@@ -76,10 +76,26 @@ Each language starts on its first model and moves right only when that is an imp
 | Hindi | IndicConformer Hindi, Flex |
 | Marathi | IndicConformer Marathi, Flex |
 | Hinglish | Hinglish Swift, Hinglish Apex, Flex |
-| Minglish | IndicConformer Marathi (writes Devanagari), Flex |
+| Minglish | IndicConformer Marathi, Flex |
 
-Hinglish is written as "kal meeting hai". For "कल meeting है", choose *Write Hindi and Marathi
-words in Devanagari* in the tray menu. That needs Flex to keep English words in Latin letters.
+### Latin letters or Devanagari
+
+Hindi and Marathi are written in Latin letters: "kal meeting hai", "mala udya meeting ahe". For
+Devanagari, tick *Write Hindi and Marathi in Devanagari* in the tray menu. In Devanagari,
+English words are written by sound ("मीटिंग"), unless you have Flex.
+
+The IndicConformer models write only Devanagari, so Locivox converts it, and works out which
+words were English. That adds about 0.02 seconds. On recordings of mixed Hindi and
+English, it gave 84% of the English words that the model had heard their right spelling, and
+turned 1% of the Hindi words into English ones. No recordings of mixed Marathi and English
+were found to test with. On written Marathi sentences with English words, the figures were 85%
+and under 1%. These models do not write punctuation or capitals.
+
+- If an English word comes out wrong, fix it with *Fix the last dictation* and tick *Always
+  change*.
+- **Hindi or Hinglish?** Both write mixed speech. On mixed recordings, they got about as many
+  words wrong (25% and 23%), and Hindi was three times as fast. Hinglish is much better when
+  you speak mostly English (17% wrong, against 42%), and adds punctuation.
 
 ### What to expect on a weak laptop
 

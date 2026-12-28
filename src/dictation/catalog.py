@@ -45,6 +45,7 @@ class Language:
     ladder: Tuple[str, ...]
     code: str  # language code given to the model
     flex_mode: str = "native"  # script that Flex writes: native | mixed | romanized
+    latin: bool = False  # turn any Devanagari the model writes into Latin letters
 
 
 def _indic(code: str, name: str) -> ModelSpec:
@@ -145,11 +146,12 @@ LANGUAGES: Dict[str, Language] = {
             ("hinglish-swift", "hinglish-apex", "flex"),
             "hi",
             "romanized",
+            latin=True,
         ),
-        # Only Flex writes Marathi-English speech in Latin letters. Until it is
-        # installed, the Marathi model answers in Devanagari.
-        Language("minglish", "Minglish", ("indic-mr", "flex"), "mr", "romanized"),
-        # The same two languages with Hindi and Marathi words in Devanagari.
+        Language("minglish", "Minglish", ("indic-mr", "flex"), "mr", "romanized", latin=True),
+        # Hindi and Marathi in Latin letters, and mixed speech with Devanagari in it.
+        Language("hindi-latin", "Hindi", ("indic-hi", "flex"), "hi", "romanized", latin=True),
+        Language("marathi-latin", "Marathi", ("indic-mr", "flex"), "mr", "romanized", latin=True),
         Language(
             "hinglish-devanagari", "Hinglish (Devanagari)", ("indic-hi", "flex"), "hi", "mixed"
         ),
@@ -164,11 +166,11 @@ def ladder(language: str) -> List[ModelSpec]:
     return [MODELS[m] for m in LANGUAGES[language].ladder]
 
 
-# What the person picks from. The Devanagari variants are reached through `script`.
+# What the person picks from. The variants are reached through `script`.
 SPOKEN = ("english", "hindi", "marathi", "hinglish", "minglish")
 
 
 def resolve(language: str, script: str = "latin") -> str:
-    """The language to transcribe as, given the script wanted for mixed speech."""
+    """The language to transcribe as, given the script wanted for Hindi and Marathi."""
     variant = f"{language}-{script}"
     return variant if variant in LANGUAGES else language

@@ -61,6 +61,22 @@ SENTENCES: Dict[str, Tuple[str, ...]] = {
         "Maza laptop slow chalto aahe, restart karava lagel.",
         "Client la email kar ki delivery Monday la hoil.",
     ),
+    "hindi-latin": (
+        "Kripya mujhe kal subah tak poori jaankari bhej dijiye.",
+        "Aaj bazaar mein bahut bheed thi isliye mujhe der ho gayi.",
+        "Kya aap shaam ko mere saath chai peene chalenge?",
+        "Bachchon ne bageeche mein naye paudhe lagaye hain.",
+        "Mujhe lagta hai ki hamein is kaam ke liye aur samay chahiye.",
+        "Baarish ke kaaran aaj ka khel radd kar diya gaya.",
+    ),
+    "marathi-latin": (
+        "Krupaya mala udya sakalparyant sagli mahiti pathva.",
+        "Aaj bajarat khup gardi hoti mhanun mala ushir zala.",
+        "Sandhyakali tumhi majhyabarobar chaha pyayla yenar ka?",
+        "Mulanni baget navin jhade lavli aahet.",
+        "Mala vatta ki ya kamasathi aplyala ajun vel hava aahe.",
+        "Pavsamule aajcha khel radd karnyat aala.",
+    ),
     "hinglish-devanagari": (
         "कल सुबह meeting है, please time पर आ जाना।",
         "मैंने report भेज दी है, एक बार check कर लो।",
