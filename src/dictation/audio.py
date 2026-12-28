@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 import wave
@@ -10,13 +11,16 @@ from typing import List, Optional
 
 import numpy as np
 
+logger = logging.getLogger("locivox.dictation.audio")
+
 RATE = 16000
 FRAME = RATE * 30 // 1000  # 30 ms
 
 MIN_SEGMENT = 8.0  # do not cut shorter than this: short pieces cost more overall
 MAX_SEGMENT = 25.0  # models take at most 30 seconds
 PAUSE = 0.5
-TAIL = 0.2  # people let go of the key while finishing their last word
+TAIL = 0.15  # people let go of the key while finishing their last word
+REOPEN_AFTER = 60.0  # look for a newly connected microphone this often, between dictations
 
 
 def loudness(audio: np.ndarray) -> np.ndarray:
@@ -104,29 +108,85 @@ def find_microphone(name: str) -> Optional[int]:
 
 
 class Microphone:
-    """Open only while recording, so the system's microphone light stays truthful."""
+    """
+    Records only between `start` and `stop`, so the system's microphone light
+    stays truthful. Opening a microphone can take half a second, during which
+    words are lost, so that part is done ahead of time. An opened microphone
+    that has not been started captures nothing.
+    """
 
     def __init__(self, name: str = ""):
         self.name = name
         self._stream = None
+        self._opened_at = 0.0
+        self._on_audio = None
+        self._resampler: Optional[Resampler] = None
+
+    def prepare(self) -> None:
+        """Open the microphone without recording. Slow, so call it between dictations."""
+        if self._stream is not None and time.monotonic() - self._opened_at < REOPEN_AFTER:
+            return
+        import sounddevice as sd
+
+        self._close()
+        # PortAudio only looks for microphones when it starts, so restart it to
+        # notice a headset that has since been plugged in.
+        sd._terminate()
+        sd._initialize()
+        self._open(sd)
 
     def start(self, on_audio) -> None:
         import sounddevice as sd
 
+        self._on_audio = on_audio
+        if self._stream is not None:
+            try:
+                self._begin()
+                return
+            except sd.PortAudioError:
+                self._opened_at = 0.0  # unplugged, or lost while the computer slept
+        self.prepare()
+        self._begin()
+
+    def _begin(self) -> None:
+        if self._resampler is not None:
+            self._resampler.reset()
+        self._stream.start()
+
+    def finish(self) -> None:
+        """Stop, but not before the last word, which is still on its way from the hardware."""
+        if self._stream is not None:
+            time.sleep(TAIL + min(0.3, self._stream.latency))
+        self.stop()
+
+    def stop(self) -> None:
+        if self._stream is not None:
+            self._stream.stop()
+
+    def _open(self, sd) -> None:
         device = find_microphone(self.name)
+        self._resampler = None
         try:
-            self._open(sd, device, RATE, lambda block: on_audio(block))
+            self._stream = self._new_stream(sd, device, RATE)
         except sd.PortAudioError:
             # Many Windows microphones refuse 16 kHz. Record at their own rate.
             native = int(sd.query_devices(device, "input")["default_samplerate"])
-            resampler = Resampler(native)
-            self._open(sd, device, native, lambda block: on_audio(resampler(block)))
+            self._resampler = Resampler(native)
+            self._stream = self._new_stream(sd, device, native)
+        self._opened_at = time.monotonic()
+        info = sd.query_devices(self._stream.device)
+        api = sd.query_hostapis(info["hostapi"])["name"]
+        logger.info(
+            "Microphone: %s (%s, %d Hz, %.2f s delay)",
+            info["name"], api, self._stream.samplerate, self._stream.latency,
+        )
 
-    def _open(self, sd, device, rate, deliver) -> None:
+    def _new_stream(self, sd, device, rate: int):
         def callback(block, frames, when, status):
-            deliver(block[:, 0].copy())
+            audio = block[:, 0].copy()
+            self._on_audio(self._resampler(audio) if self._resampler else audio)
 
-        stream = sd.InputStream(
+        return sd.InputStream(
             samplerate=rate,
             channels=1,
             dtype="float32",
@@ -134,22 +194,10 @@ class Microphone:
             blocksize=rate // 20,
             callback=callback,
         )
-        try:
-            stream.start()
-        except Exception:
-            stream.close()
-            raise
-        self._stream = stream
 
-    def finish(self) -> None:
-        """Stop, but not before the last word, which is still on its way from the hardware."""
-        time.sleep(TAIL)
-        self.stop()
-
-    def stop(self) -> None:
+    def _close(self) -> None:
         stream, self._stream = self._stream, None
         if stream is not None:
-            stream.stop()
             stream.close()
 
 
@@ -164,6 +212,10 @@ class Resampler:
         n = np.arange(self.TAPS) - (self.TAPS - 1) / 2
         kernel = 2 * cutoff * np.sinc(2 * cutoff * n) * np.hamming(self.TAPS)
         self._kernel = (kernel / kernel.sum()).astype(np.float32)
+        self.reset()
+
+    def reset(self) -> None:
+        """Forget the previous recording."""
         self._history = np.zeros(self.TAPS - 1, np.float32)
         self._last = 0.0  # final filtered sample of the previous block
         self._position = 1.0  # next output, counted in input samples from `_last`

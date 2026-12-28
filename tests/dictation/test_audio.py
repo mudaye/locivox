@@ -1,8 +1,11 @@
+import sys
+
 import numpy as np
 import pytest
 
 from src.dictation.audio import (
     RATE,
+    Microphone,
     Resampler,
     Segmenter,
     cut_point,
@@ -127,3 +130,87 @@ def test_looping():
 def test_single_word_that_fills_the_recording_is_speech():
     word = speech(0.5) * np.linspace(0.45, 1, RATE // 2, dtype=np.float32)
     assert has_speech(word)
+
+
+class FakeStream:
+    latency = 0.0
+    device = 0
+
+    def __init__(self, sound_card, rate, callback):
+        self.sound_card, self.callback = sound_card, callback
+        self.rate = self.samplerate = rate
+
+    def start(self):
+        if self.sound_card.unplugged:
+            self.sound_card.unplugged = False
+            raise self.sound_card.PortAudioError
+        self.sound_card.log.append("start")
+        self.callback(np.ones((self.rate // 20, 1), np.float32), 0, None, None)
+
+    def stop(self):
+        self.sound_card.log.append("stop")
+
+    def close(self):
+        self.sound_card.log.append("close")
+
+
+class SoundCard:
+    """Stands in for the sounddevice module."""
+
+    PortAudioError = type("PortAudioError", (Exception,), {})
+
+    def __init__(self):
+        self.log, self.unplugged, self.rates = [], False, (16000, 48000)
+
+    def _terminate(self):
+        pass
+
+    _initialize = _terminate
+
+    def query_devices(self, device, kind=None):
+        return {"default_samplerate": 48000.0, "name": "Fake", "hostapi": 0}
+
+    def query_hostapis(self, index):
+        return {"name": "Fake"}
+
+    def InputStream(self, samplerate, callback, **_):
+        if samplerate not in self.rates:
+            raise self.PortAudioError
+        self.log.append("open")
+        return FakeStream(self, samplerate, callback)
+
+
+@pytest.fixture
+def sound_card(monkeypatch):
+    card = SoundCard()
+    monkeypatch.setitem(sys.modules, "sounddevice", card)
+    return card
+
+
+def test_microphone_is_opened_ahead_and_reused(sound_card):
+    microphone, heard = Microphone(), []
+    microphone.prepare()
+    assert sound_card.log == ["open"] and heard == []
+    for _ in range(2):
+        microphone.start(heard.append)
+        microphone.finish()
+        microphone.prepare()
+    assert sound_card.log == ["open", "start", "stop", "start", "stop"]
+    assert [len(h) for h in heard] == [800, 800]
+
+
+def test_microphone_works_without_preparing_and_after_being_unplugged(sound_card):
+    microphone, heard = Microphone(), []
+    microphone.start(heard.append)
+    microphone.stop()
+    sound_card.unplugged = True
+    microphone.start(heard.append)
+    assert sound_card.log == ["open", "start", "stop", "close", "open", "start"]
+    assert len(heard) == 2
+
+
+def test_microphone_that_refuses_16_khz_is_resampled(sound_card):
+    sound_card.rates = (48000,)
+    microphone, heard = Microphone(), []
+    microphone.start(heard.append)
+    assert abs(len(heard[0]) - 800) <= 1

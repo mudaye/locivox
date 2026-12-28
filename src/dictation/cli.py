@@ -140,7 +140,7 @@ def setup(args) -> int:
             try:
                 input("Recording. Press Enter when done.")
             finally:
-                microphone.stop()
+                microphone.finish()
             audio = np.concatenate(blocks) if blocks else np.zeros(0, np.float32)
             if has_speech(audio) and len(audio) <= 25 * 16000:
                 clips.add(language, audio, sentence)

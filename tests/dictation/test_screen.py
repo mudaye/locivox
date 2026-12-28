@@ -70,7 +70,7 @@ class Microphone:
     def stop(self):
         pass
 
-    finish = stop
+    finish = prepare = stop
 
 
 class Engine:
@@ -150,7 +150,7 @@ def test_hold_speak_release_pastes(app, editor, win_first):
 def test_tap_explains_itself(app, editor, monkeypatch):
     monkeypatch.setattr(Microphone, "start", lambda self, on_audio: on_audio(speech(0.1)))
     said = []
-    monkeypatch.setattr(app, "_say", lambda line, *rest: said.append(line))
+    monkeypatch.setattr(app, "_say", lambda line, *rest, **options: said.append(line))
     app.dictation.start(app.language)
     app.dictation.stop()
     assert any("too short" in line for line in said)

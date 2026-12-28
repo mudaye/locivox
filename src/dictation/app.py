@@ -34,6 +34,7 @@ IDLE = 90  # seconds without dictation before testing a new model
 CHECK_EVERY = 30
 COLOURS = {
     "ready": "#2f7d5b",
+    "opening": "#c98a00",
     "recording": "#d13438",
     "working": "#c98a00",
     "downloading": "#3a6ea5",
@@ -106,6 +107,7 @@ class App:
         threading.Thread(target=self._control, name="controls", daemon=True).start()
         self.overlay.open()
         self._say("Getting ready...", COLOURS["downloading"])
+        self._controls.put(self.dictation.ready_microphone)
         self._listen()
         self.dictation.prepare(self.language)
         if self.settings.auto_upgrade:
@@ -260,7 +262,9 @@ class App:
             self.icon.title = f"Locivox: {state}"
             if state == "ready":
                 self._refresh()
-        if state == "recording":
+        if state == "opening":
+            self.overlay.show("Wait, opening the microphone...", COLOURS[state])
+        elif state == "recording":
             self._say("Listening", COLOURS[state], meter=True)
         elif state == "working":
             self._say("Transcribing...", COLOURS[state])
@@ -289,7 +293,7 @@ class App:
 
     def _show_download(self, spec: ModelSpec, done: int, total: int) -> None:
         percent = 100 * done // total if total else 0
-        if percent == self._percent or self.state == "recording":
+        if percent == self._percent or self.dictation.recording:
             return
         self._percent = percent
         self.overlay.show(

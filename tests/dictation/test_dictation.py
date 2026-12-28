@@ -42,7 +42,7 @@ class FakeMicrophone:
     def stop(self):
         pass
 
-    finish = stop
+    finish = prepare = stop
 
 
 class World:
@@ -249,3 +249,20 @@ def test_model_that_crashes_is_rejected(world):
     world.broken.add("parakeet")
     assert world.tuner.run_once("english") is None
     assert world.ladder.next_candidate("english") == MODELS["whisper-turbo"]
+
+
+def test_recording_is_shown_only_once_sound_arrives(world):
+    world.dictation.wait()
+    world.states.clear()
+    world.dictation.start("english")
+    world.microphone.say(np.zeros(RATE, np.float32))  # a Bluetooth headset connecting
+    assert world.states == ["opening"]
+    world.microphone.say(speech(1))
+    assert world.states == ["opening", "recording"]
+
+
+def test_silent_microphone_is_still_shown_as_recording_in_the_end(world):
+    world.dictation.start("english")
+    world.time += 4
+    world.microphone.say(np.zeros(RATE, np.float32))
+    assert world.states[-1] == "recording"

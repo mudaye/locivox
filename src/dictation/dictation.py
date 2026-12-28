@@ -26,6 +26,7 @@ from src.dictation.text import Vocabulary, clean
 logger = logging.getLogger("locivox.dictation")
 
 SHORTEST = 0.3  # seconds; anything less is an accidental tap
+CONNECTING = 3.0  # seconds to wait for sound before calling it recording anyway
 MUTED = 0.0005  # a working microphone always picks up more than this
 
 
@@ -47,6 +48,7 @@ class _Take:
         self.audio: List[np.ndarray] = []
         self.texts: List[str] = []
         self.released_at = 0.0
+        self.live = False  # sound has started to arrive
         self.cancelled = False
 
 
@@ -109,17 +111,23 @@ class Dictation:
         pressed_at = self.clock()
 
         def on_audio(block: np.ndarray) -> None:
+            waited = self.clock() - pressed_at
             if not take.audio:
-                # Only now is it true: a microphone can take half a second to open,
-                # and words spoken before that are lost.
+                logger.info("First audio %.2f s after the key press", waited)
+            # A Bluetooth headset can send empty audio for seconds while it connects,
+            # and words spoken before then are lost. So "recording" waits for sound,
+            # but not for ever: some microphones are perfectly silent in a quiet room.
+            if not take.live and (block.any() or waited > CONNECTING):
+                take.live = True
                 self.on_state("recording")
-                logger.info("The microphone opened in %.2f s", self.clock() - pressed_at)
+                logger.info("First sound %.2f s after the key press", waited)
             take.audio.append(block)
             self.on_level(float(np.sqrt(np.mean(block * block))) if len(block) else 0.0)
             segment = take.segmenter.add(block)
             if segment is not None:
                 self._jobs.put(lambda: self._segment(take, segment))
 
+        self.on_state("opening")
         try:
             self.microphone.start(on_audio)
         except Exception as e:
@@ -141,12 +149,19 @@ class Dictation:
             return
         self.on_state("working")
         self._jobs.put(lambda: self._finish(take))
+        self.ready_microphone()
 
     def cancel(self) -> None:
         take = self._end(self.microphone.stop)
         if take is not None:
             take.cancelled = True
             self.on_state("ready")
+
+    def ready_microphone(self) -> None:
+        try:
+            self.microphone.prepare()
+        except Exception:
+            logger.exception("Could not prepare the microphone")  # `start` tries again
 
     @property
     def recording(self) -> bool:
