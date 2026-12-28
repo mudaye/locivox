@@ -29,6 +29,7 @@ class ModelSpec:
     id: str
     name: str
     # whisper-cpp | sherpa-ctc | sherpa-transducer | sherpa-whisper | faster-whisper | flex
+    # | pair
     engine: str
     download_mb: int
     ram_mb: int  # rough memory needed while running
@@ -36,6 +37,8 @@ class ModelSpec:
     needs_gpu: bool = False
     # Needs an account and accepted terms, so it is never downloaded automatically.
     gated: bool = False
+    # For a pair: the models for Hindi or Marathi, and for speech that is mostly English.
+    parts: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -59,6 +62,17 @@ def _indic(code: str, name: str) -> ModelSpec:
             ("model.int8.onnx", f"{INDIC}/{code}/model.int8.onnx"),
             ("tokens.txt", f"{INDIC}/tokens.txt"),
         ),
+    )
+
+
+def _with_english(code: str, name: str) -> ModelSpec:
+    return ModelSpec(
+        id=f"indic-{code}-english",
+        name=f"IndicConformer {name} with Parakeet small",
+        engine="pair",
+        download_mb=190 + 137,
+        ram_mb=700 + 500,
+        parts=(f"indic-{code}", "parakeet-small"),
     )
 
 
@@ -116,7 +130,8 @@ MODELS: Dict[str, ModelSpec] = {
         ),
         _indic("hi", "Hindi"),
         _indic("mr", "Marathi"),
-        _hinglish("swift", 150, 600),
+        _with_english("hi", "Hindi"),
+        _with_english("mr", "Marathi"),
         _hinglish("apex", 1000, 2200),
         ModelSpec(
             id="flex",
@@ -143,12 +158,19 @@ LANGUAGES: Dict[str, Language] = {
         Language(
             "hinglish",
             "Hinglish",
-            ("hinglish-swift", "hinglish-apex", "flex"),
+            ("indic-hi-english", "hinglish-apex", "flex"),
             "hi",
             "romanized",
             latin=True,
         ),
-        Language("minglish", "Minglish", ("indic-mr", "flex"), "mr", "romanized", latin=True),
+        Language(
+            "minglish",
+            "Minglish",
+            ("indic-mr-english", "flex"),
+            "mr",
+            "romanized",
+            latin=True,
+        ),
         # Hindi and Marathi in Latin letters, and mixed speech with Devanagari in it.
         Language("hindi-latin", "Hindi", ("indic-hi", "flex"), "hi", "romanized", latin=True),
         Language("marathi-latin", "Marathi", ("indic-mr", "flex"), "mr", "romanized", latin=True),

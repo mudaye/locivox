@@ -311,7 +311,11 @@ class Native:
             self._words[word] = (latin or known, max(seen, int(self._total * EVERYDAY_SHARE)))
 
     def spelling(self, word: str) -> str:
-        return self._words.get(word, ("", 0))[0] or spell(word, self.language)
+        latin = self._words.get(word, ("", 0))[0] or spell(word, self.language)
+        if self.language == "hi" and re.search("[क-ह]ह[क-ह]", word):
+            # Written "कहना", but said and typed "kehna". "Sahyog" keeps its "a".
+            latin = re.sub("(?<!s)ah(?=[bcdfgjklmnpqrstvz])", "eh", latin)
+        return latin
 
     def likely(self, word: str) -> float:
         seen = self._words.get(word, ("", 0))[1]
@@ -430,6 +434,17 @@ def in_latin(text: str, language: str) -> str:
     chosen = iter(choose(_WORD.findall(text), language))
     text = _WORD.sub(lambda _: next(chosen).text, text)
     return re.sub("[०-९]", lambda digit: str(int(digit[0])), text).replace("।", ".")
+
+
+def mostly_english(text: str, language: str) -> bool:
+    """
+    Whether an English model would do better. It ruins any Hindi or Marathi in the speech,
+    so a few English words, or a very short reply, are not enough.
+    """
+    words = _WORD.findall(clean(text))
+    if len(words) < 4:
+        return False
+    return sum(option.foreign for option in choose(words, language)) >= 0.7 * len(words)
 
 
 def tidy(text: str, language: Language) -> str:

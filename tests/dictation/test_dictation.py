@@ -196,7 +196,7 @@ def test_switching_language_switches_model(world):
 
 
 def test_marathi_is_written_in_latin_letters_or_devanagari(world):
-    world.says["indic-mr"] = "उद्या मीटिंग आहे"
+    world.says["indic-mr"] = world.says["indic-mr-english"] = "उद्या मीटिंग आहे"
     world.dictate(speech(2), "minglish")
     world.dictate(speech(2), "marathi-latin")
     world.dictate(speech(2), "marathi")

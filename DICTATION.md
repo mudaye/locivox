@@ -75,8 +75,8 @@ Each language starts on its first model and moves right only when that is an imp
 | Indian English | Parakeet small, Parakeet, Whisper turbo, Whisper turbo on an NVIDIA GPU |
 | Hindi | IndicConformer Hindi, Flex |
 | Marathi | IndicConformer Marathi, Flex |
-| Hinglish | Hinglish Swift, Hinglish Apex, Flex |
-| Minglish | IndicConformer Marathi, Flex |
+| Hinglish | IndicConformer Hindi with Parakeet small, Hinglish Apex, Flex |
+| Minglish | IndicConformer Marathi with Parakeet small, Flex |
 
 ### Latin letters or Devanagari
 
@@ -93,9 +93,9 @@ and under 1%. These models do not write punctuation or capitals.
 
 - If an English word comes out wrong, fix it with *Fix the last dictation* and tick *Always
   change*.
-- **Hindi or Hinglish?** Both write mixed speech. On mixed recordings, they got about as many
-  words wrong (25% and 23%), and Hindi was three times as fast. Hinglish is much better when
-  you speak mostly English (17% wrong, against 42%), and adds punctuation.
+- **Hindi or Hinglish, Marathi or Minglish?** The mixed ones also check for speech that is
+  mostly English, and give it to the English model instead. If you never speak whole
+  sentences of English, there is no difference.
 
 ### What to expect on a weak laptop
 
@@ -110,15 +110,26 @@ processor was a server's, so your timings will differ; Locivox measures your com
 | Indian English, technical lectures | Parakeet | 28% | 1.1 s |
 | Hindi | IndicConformer Hindi | 15% | 0.7 s |
 | Marathi | IndicConformer Marathi | 20% | 0.7 s |
-| Hinglish | Hinglish Swift | not comparable | 1.7 s |
-| Hinglish | Hinglish Apex | not comparable | 5.3 s, over the limit |
+| Hinglish | Hinglish Apex | not measured | 5.3 s, over the limit |
 
 For comparison, Whisper base got 20% and 37% of the English words wrong, in 1.0 to 1.2 s.
 Older processors, without the AVX-512 or VNNI instructions, take longer than this table.
 
 The English rows use 60 recordings each and the others 15 to 25. Spelling differences count as
-mistakes. Hinglish has no figure because the reference texts are in Devanagari and the models
-write Latin letters. It is the weakest of the four: expect to correct it more often.
+mistakes.
+
+Hinglish used to start on another model, Hinglish Swift, which writes Latin letters and
+punctuation itself. The Hindi model with Parakeet small replaced it after this comparison on
+446 recordings. The last two columns are for one processor core.
+
+| Speech | Words wrong, now | Words wrong, Swift | Time per 10 s, now | Time per 10 s, Swift |
+| --- | --- | --- | --- | --- |
+| Everyday Hindi | 8% | 19% | 1.2 s | 3.0 s |
+| Hindi mixed with English | 26% | 23% | 1.3 s | 3.7 s |
+| English | 15% | 17% | 1.8 s | 2.5 s |
+
+The Hindi recordings come from the same collection, IndicVoices, that the makers of the Hindi
+model use, so that row may flatter it.
 
 ### How upgrades work
 
