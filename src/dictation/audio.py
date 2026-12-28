@@ -124,6 +124,7 @@ class Microphone:
         self.name = name
         self._stream = None
         self._opened_at = 0.0
+        self._started_at = 0.0
         self._first_at = 0.0  # when the first block of this recording arrived
         self._seconds = 0.0  # received since then
         self._on_audio = None
@@ -157,6 +158,7 @@ class Microphone:
 
     def _begin(self) -> None:
         self._first_at = self._seconds = 0.0
+        self._started_at = time.monotonic()
         if self._resampler is not None:
             self._resampler.reset()
         self._stream.start()
@@ -165,9 +167,12 @@ class Microphone:
         """Stop, but not before the last word, which is still on its way from the hardware."""
         if self._stream is not None and self._first_at:
             # Count what has arrived instead of waiting a fixed time: on a busy
-            # computer the sound can be well behind.
-            wanted = time.monotonic() + TAIL - self._first_at
-            give_up = time.monotonic() + TAIL + CATCH_UP
+            # computer the sound can be well behind. How late the first sound was
+            # hints at how late it normally is, unless a headset was connecting.
+            usual_delay = min(0.3, self._first_at - self._started_at)
+            now = time.monotonic()
+            wanted = now + TAIL + usual_delay - self._first_at
+            give_up = now + TAIL + CATCH_UP
             while self._seconds < wanted and time.monotonic() < give_up:
                 time.sleep(0.01)
             if self._seconds < wanted - 0.2:
