@@ -61,8 +61,11 @@ class Editor:
 
 
 class Microphone:
-    def __init__(self, name="", stay_on=False):
-        pass
+    def __init__(self, name="", stay_on=False, way=""):
+        self.way = way
+
+    def set_way(self, way):
+        self.way = way
 
     def start(self, on_audio):
         on_audio(speech(2))
@@ -207,3 +210,12 @@ def test_my_names(app, monkeypatch):
     app.vocabulary.set_my_names(["Rohan Deshpande"])
     {str(i): i for i in app.icon.menu.items}["My names..."](app.icon)
     wait_until(lambda: app.vocabulary.my_names() == ["Rohan Deshpande", "रोहन"])
+
+
+def test_microphone_test_is_applied(app, monkeypatch):
+    lost = {"": [0.6, 0.6, 0.7], "wasapi": [0.6, 0.6, 0.6], "raw": [0.1, 0.1, 0.1]}
+    monkeypatch.setattr(app, "_ask", lambda *a, **k: {"lost": lost})
+    {str(i): i for i in app.icon.menu.items}["Test the microphone..."](app.icon)
+    wait_until(lambda: app.dictation.microphone.way == "raw")
+    saved = Settings.load()
+    assert (saved.microphone_way, saved.microphone_fade) == ("raw", 0.1)

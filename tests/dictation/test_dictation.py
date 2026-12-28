@@ -4,7 +4,7 @@ import pytest
 from src.dictation.audio import RATE
 from src.dictation.catalog import MODELS
 from src.dictation.clips import ClipStore
-from src.dictation.dictation import Dictation
+from src.dictation.dictation import Dictation, already_speaking
 from src.dictation.hardware import Hardware
 from src.dictation.ladder import Ladder
 from src.dictation.store import ModelUnavailable
@@ -284,3 +284,20 @@ def test_quiet_end_of_a_long_dictation_is_kept(world):
 def test_silent_end_of_a_long_dictation_is_skipped(world):
     world.dictate(np.concatenate([speech(9), noise(3)]))
     assert len(world.calls[1:]) == 1
+
+
+def test_listening_waits_until_the_microphone_can_hear(world):
+    world.dictation.wait()
+    world.states.clear()
+    world.dictation.fade = 0.4
+    world.dictation.start("english")
+    world.microphone.say(speech(0.3))
+    assert world.states == ["opening"]
+    world.time += 0.5
+    world.microphone.say(speech(0.3))
+    assert world.states == ["opening", "recording"]
+
+
+def test_speech_that_began_before_the_recording_is_noticed():
+    assert already_speaking(speech(2))
+    assert not already_speaking(np.concatenate([np.zeros(RATE // 2, np.float32), speech(2)]))

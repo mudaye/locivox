@@ -41,9 +41,16 @@ class Result:
 
 def opening_volume(audio: List[np.ndarray]) -> str:
     """Shows whether a microphone fades in, which swallows the first word."""
-    start = np.concatenate(audio)[: 2 * RATE] if audio else np.zeros(0)
-    pieces = [start[i : i + RATE // 5] for i in range(0, len(start), RATE // 5)]
+    start = np.concatenate(audio)[: 3 * RATE // 2] if audio else np.zeros(0)
+    pieces = [start[i : i + RATE // 10] for i in range(0, len(start), RATE // 10)]
     return " ".join(f"{20 * np.log10(max(1e-5, np.sqrt(np.mean(p * p)))):.0f}" for p in pieces)
+
+
+def already_speaking(audio: np.ndarray) -> bool:
+    """Whether the first moment is as loud as speech, so that a word was probably cut."""
+    levels = loudness(audio)
+    # Several frames, because a key that is pressed clicks.
+    return len(levels) > 10 and bool(np.median(levels[:5]) > 0.25 * np.percentile(levels, 80))
 
 
 class _Take:
@@ -57,7 +64,8 @@ class _Take:
         self.heard = False
         self.texts: List[str] = []
         self.released_at = 0.0
-        self.live = False  # sound has started to arrive
+        self.sound_at: Optional[float] = None  # when sound started to arrive
+        self.live = False  # the person has been told to speak
         self.cancelled = False
 
 
@@ -98,6 +106,7 @@ class Dictation:
         # Recent speech for timing new models. Only ever held in memory.
         self.recent: Dict[str, Deque[np.ndarray]] = {}
         self.last_used = clock()
+        self.fade = 0.0  # seconds after the key press before this microphone can be heard
         self._take: Optional[_Take] = None
         self._working = threading.Event()
         self._jobs: "queue.Queue[Optional[Callable[[], None]]]" = queue.Queue()
@@ -127,10 +136,12 @@ class Dictation:
             # A Bluetooth headset can send empty audio for seconds while it connects,
             # and words spoken before then are lost. So "recording" waits for sound,
             # but not for ever: some microphones are perfectly silent in a quiet room.
-            if not take.live and (block.any() or waited > CONNECTING):
+            if take.sound_at is None and (block.any() or waited > CONNECTING):
+                take.sound_at = waited
+                logger.info("First sound %.2f s after the key press", waited)
+            if not take.live and take.sound_at is not None and waited >= self.fade:
                 take.live = True
                 self.on_state("recording")
-                logger.info("First sound %.2f s after the key press", waited)
             take.audio.append(block)
             self.on_level(float(np.sqrt(np.mean(block * block))) if len(block) else 0.0)
             segment = take.segmenter.add(block)
@@ -274,7 +285,9 @@ class Dictation:
     def _finish(self, take: _Take) -> None:
         self.last_audio = np.concatenate(take.audio)
         self._segment(take, take.segmenter.finish())
-        logger.info("Volume at the start, every 0.2 s: %s dB", opening_volume(take.audio))
+        logger.info("Volume at the start, every 0.1 s: %s dB", opening_volume(take.audio))
+        if already_speaking(self.last_audio):
+            logger.info("Speech had already begun when the recording started")
         text = tidy(" ".join(t for t in take.texts if t), LANGUAGES[take.language])
         text = self.vocabulary.apply(text)
         if not text:

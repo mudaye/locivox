@@ -134,7 +134,7 @@ def setup(args) -> int:
     if input("Record them now? [Y/n]: ").strip().lower() in ("n", "no"):
         return 0
     clips = ClipStore(paths.clips_dir())
-    microphone = Microphone(settings.microphone)
+    microphone = Microphone(settings.microphone, way=settings.microphone_way)
     for sentence in SENTENCES[language]:
         while True:
             print(f"\n  {sentence}")

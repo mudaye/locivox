@@ -28,6 +28,7 @@ SWITCH_OFF_AFTER = 300.0  # seconds without dictation before a microphone kept o
 CATCH_UP = 1.0  # most to wait for sound still in the queue
 TAIL = 0.25  # people let go of the key while finishing their last word
 REOPEN_AFTER = 60.0  # look for a newly connected microphone this often, between dictations
+WAYS = ("", "wasapi", "raw")  # of opening a microphone; see `microphone_test`
 LONG_AGO = -math.inf  # not 0: the clock starts there when the computer does
 
 
@@ -113,12 +114,19 @@ class Segmenter:
             return rest
 
 
-def find_microphone(name: str) -> Optional[int]:
-    if not name:
+def find_microphone(name: str, way: str = "") -> Optional[int]:
+    if not name and not way:
         return None
     import sounddevice as sd
 
+    system = next((s for s in sd.query_hostapis() if "WASAPI" in s["name"]), None) if way else None
+    if way and system is None:
+        raise ValueError("WASAPI is only available on Windows")
+    if not name:
+        return system["default_input_device"]
     for index, device in enumerate(sd.query_devices()):
+        if system is not None and index not in system["devices"]:
+            continue
         if device["max_input_channels"] > 0 and name.lower() in device["name"].lower():
             return index
     raise ValueError(f"No microphone matches '{name}'. See: locivox-dictate microphones")
@@ -135,11 +143,17 @@ class Microphone:
     dictations and holds the last half second in memory, so that a word spoken
     together with the key press is complete. Some laptop microphones also fade
     in, which this hides. After five unused minutes it switches off.
+
+    `way` is one of `WAYS`. Windows offers an older route, which is the default,
+    and a newer one, "wasapi". With "raw" that also skips the sound processing
+    that the laptop maker added, such as noise removal.
     """
 
-    def __init__(self, name: str = "", stay_on: bool = False):
+    def __init__(self, name: str = "", stay_on: bool = False, way: str = ""):
         self.name = name
         self.stay_on = stay_on
+        self.way = way
+        self.opened_way = ""  # differs from `way` if that did not work
         self._before: Deque[np.ndarray] = deque(maxlen=BEFORE_BLOCKS)
         self._lock = threading.Lock()
         self._last_block_at = LONG_AGO
@@ -170,6 +184,11 @@ class Microphone:
 
     def set_stay_on(self, stay_on: bool) -> None:
         self.stay_on = stay_on
+        self._opened_at = LONG_AGO
+        self.prepare()
+
+    def set_way(self, way: str) -> None:
+        self.way = way
         self._opened_at = LONG_AGO
         self.prepare()
 
@@ -257,24 +276,41 @@ class Microphone:
             self._stream.stop()
 
     def _open(self, sd) -> None:
-        device = find_microphone(self.name)
+        if self.way:
+            try:
+                self._open_device(sd, find_microphone(self.name, self.way), self._wasapi(sd))
+                self.opened_way = self.way
+                return
+            except (ValueError, sd.PortAudioError) as e:
+                logger.warning("Could not open the microphone with %s: %s", self.way, e)
+        self.opened_way = ""
+        self._open_device(sd, find_microphone(self.name))
+
+    def _wasapi(self, sd):
+        settings = sd.WasapiSettings(auto_convert=True)
+        if self.way == "raw":
+            settings._streaminfo.streamOption = 1  # eStreamOptionRaw in PortAudio
+        return settings
+
+    def _open_device(self, sd, device: Optional[int], extra=None) -> None:
         self._resampler = None
         try:
-            self._stream = self._new_stream(sd, device, RATE)
+            self._stream = self._new_stream(sd, device, RATE, extra)
         except sd.PortAudioError:
             # Many Windows microphones refuse 16 kHz. Record at their own rate.
             native = int(sd.query_devices(device, "input")["default_samplerate"])
             self._resampler = Resampler(native)
-            self._stream = self._new_stream(sd, device, native)
+            self._stream = self._new_stream(sd, device, native, extra)
         self._opened_at = time.monotonic()
         info = sd.query_devices(self._stream.device)
         api = sd.query_hostapis(info["hostapi"])["name"]
         logger.info(
             "Microphone: %s (%s, %d Hz, %.2f s delay)",
-            info["name"], api, self._stream.samplerate, self._stream.latency,
+            info["name"], api + (" raw" if extra and self.way == "raw" else ""), self._stream.samplerate,
+            self._stream.latency,
         )
 
-    def _new_stream(self, sd, device, rate: int):
+    def _new_stream(self, sd, device, rate: int, extra=None):
         def callback(block, frames, when, status):
             if status and status.input_overflow:
                 logger.warning("The computer was too busy, and some sound was lost")
@@ -303,6 +339,7 @@ class Microphone:
             device=device,
             blocksize=rate // 20,
             latency=QUEUE,
+            extra_settings=extra,
             callback=callback,
         )
 

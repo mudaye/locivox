@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 from platformdirs import user_config_dir, user_data_dir
 
+from src.dictation.audio import WAYS
 from src.dictation.catalog import SPOKEN
 
 
@@ -39,6 +40,8 @@ class Settings:
     save_clips: bool = False  # keep corrected dictations to judge upgrades
     microphone: str = ""  # part of a device name; empty means the system default
     microphone_stays_on: bool = False  # so that words spoken with the key press are kept
+    microphone_way: str = ""  # how to open it, chosen by the microphone test
+    microphone_fade: float = 0.0  # seconds before it can be heard, from the same test
     models_dir: str = field(default_factory=lambda: str(data_dir() / "models"))
 
     def __post_init__(self) -> None:
@@ -46,6 +49,7 @@ class Settings:
             "language": SPOKEN,
             "script": ("latin", "devanagari"),
             "mode": ("hold", "toggle"),
+            "microphone_way": WAYS,
             "paste_keys": ("ctrl+v", "ctrl+shift+v", "shift+insert"),
         }
         for name, allowed in choices.items():

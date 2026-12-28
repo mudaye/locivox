@@ -1,9 +1,11 @@
 import sys
 import time
+import types
 
 import numpy as np
 import pytest
 
+from src.dictation import microphone_test
 from src.dictation.audio import (
     RATE,
     Microphone,
@@ -167,6 +169,7 @@ class SoundCard:
 
     def __init__(self):
         self.log, self.unplugged, self.rates = [], False, (16000, 48000)
+        self.asked, self.no_wasapi = [], False
         self.silent = 0  # how many times it will start without sending anything
 
     def _terminate(self):
@@ -178,10 +181,18 @@ class SoundCard:
     def query_devices(self, device, kind=None):
         return {"default_samplerate": 48000.0, "name": "Fake", "hostapi": 0}
 
-    def query_hostapis(self, index):
-        return {"name": "Fake"}
+    def query_hostapis(self, index=None):
+        wasapi = {"name": "Windows WASAPI", "default_input_device": 7, "devices": [7]}
+        return (wasapi,) if index is None else {"name": "Fake"}
 
-    def InputStream(self, samplerate, callback, **_):
+    def WasapiSettings(self, auto_convert):
+        settings = types.SimpleNamespace(_streaminfo=types.SimpleNamespace(streamOption=0))
+        return settings
+
+    def InputStream(self, samplerate, callback, device, extra_settings, **_):
+        self.asked.append((device, extra_settings and extra_settings._streaminfo.streamOption))
+        if extra_settings and self.no_wasapi:
+            raise self.PortAudioError
         if samplerate not in self.rates:
             raise self.PortAudioError
         self.log.append("open")
@@ -269,3 +280,42 @@ def test_microphone_that_goes_silent_is_opened_again(sound_card, monkeypatch):
     sound_card.silent = 2
     with pytest.raises(RuntimeError, match="not sending any sound"):
         microphone.start(heard.append)
+
+
+def test_microphone_can_be_opened_another_way(sound_card):
+    microphone = Microphone(way="raw")
+    microphone.prepare()
+    assert sound_card.asked == [(7, 1)] and microphone.opened_way == "raw"
+    sound_card.no_wasapi = True
+    microphone.set_way("wasapi")  # does not work here, so the usual way is used
+    assert sound_card.asked[-1] == (None, None) and microphone.opened_way == ""
+
+
+def test_real_sound_library_accepts_the_raw_option():
+    settings = Microphone(way="raw")._wasapi(pytest.importorskip("sounddevice"))
+    assert settings._streaminfo.streamOption == 1
+
+
+def test_microphone_test_finds_a_fade():
+    talk = speech(1.5)
+    faded = talk * np.clip((np.arange(len(talk)) / RATE - 0.4) * 20, 0.001, 1)
+    assert microphone_test.quiet_for(talk) < 0.1
+    assert 0.3 < microphone_test.quiet_for(faded.astype(np.float32)) < 0.6
+    assert microphone_test.quiet_for(noise(1.5, 0.0001)) is None
+
+
+def test_microphone_test_changes_the_way_only_for_a_real_gain():
+    choose = microphone_test.choose
+    assert choose({"": [0.5, 0.6, 0.6], "wasapi": [0.5] * 3, "raw": [0.1, 0.1, 0.9]}) == ("raw", 0.1)
+    assert choose({"": [0.25] * 3, "raw": [0.125] * 3}) == ("", 0.25)
+    assert choose({"": [0.25, 0.25], "raw": []}) is None
+
+
+def test_microphone_test_measures_each_try(sound_card, monkeypatch):
+    monkeypatch.setattr(microphone_test, "REST", 0)
+    monkeypatch.setattr(microphone_test, "RECORD", 0)
+    lost = microphone_test.measure("", "raw")
+    assert len(lost) == microphone_test.TRIES and max(lost) < 0.1
+    sound_card.no_wasapi = True
+    with pytest.raises(RuntimeError):
+        microphone_test.measure("", "raw")

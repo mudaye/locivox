@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parakeet for Indian English, which made less than half the mistakes of Whisper base at a
   higher speed, and Whisper through whisper.cpp, with its window fitted to the speech
 - A bar on screen that shows listening, transcribing, the result or the problem
+- A microphone test, for laptops that swallow the first word
 - A list of your own names, which the English models listen for
 - Names you teach it are recognised by sound, however they were misheard
 - Hindi, Marathi and Minglish written in Latin letters, with English words given back their

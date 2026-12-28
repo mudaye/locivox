@@ -14,10 +14,11 @@ import threading
 import time
 from typing import Callable, Optional
 
+import numpy as np
 import psutil
 
-from src.dictation import hardware, settings as paths
-from src.dictation.audio import Microphone, save_wav
+from src.dictation import hardware, microphone_test, settings as paths
+from src.dictation.audio import RATE, Microphone, save_wav
 from src.dictation.catalog import LANGUAGES, SPOKEN, ModelSpec, resolve
 from src.dictation.clips import ClipStore
 from src.dictation.dictation import Dictation
@@ -88,13 +89,14 @@ class App:
             self.ladder,
             self.store,
             self.vocabulary,
-            Microphone(settings.microphone, settings.microphone_stays_on),
+            self._microphone(),
             self._deliver,
             self._notify,
             self._show_state,
             on_level=self.overlay.level,
             on_download=self._show_download,
         )
+        self._set_fade()
         self.tuner = Tuner(self.ladder, self.store, self.clips, lambda: self.dictation.busy)
         self._closing = threading.Event()
         self._controls: "queue.Queue[Callable[[], None]]" = queue.Queue()
@@ -269,6 +271,7 @@ class App:
             self._switch_stay_on,
             checked=lambda _: self.settings.microphone_stays_on,
         )
+        yield item("Test the microphone...", self._test_microphone)
         yield menu.SEPARATOR
         yield item("My names...", self._edit_names)
         yield item("Fix the last dictation...", self._fix, enabled=self.dictation.last is not None)
@@ -301,9 +304,56 @@ class App:
             "microphone_stays_on", "off" if self.settings.microphone_stays_on else "on"
         )
         self.settings.save()
+        self._set_fade()
         stay_on = self.settings.microphone_stays_on
         self._controls.put(lambda: self.dictation.microphone.set_stay_on(stay_on))
         self._refresh()
+
+    def _microphone(self) -> Microphone:
+        settings = self.settings
+        return Microphone(
+            settings.microphone, settings.microphone_stays_on, settings.microphone_way
+        )
+
+    def _set_fade(self) -> None:
+        stays_on = self.settings.microphone_stays_on
+        self.dictation.fade = 0.0 if stays_on else self.settings.microphone_fade
+
+    def _test_microphone(self) -> None:
+        def test() -> None:
+            self._say(
+                "Count aloud without stopping, one two three..., until this goes away "
+                f"(about {microphone_test.TAKES} seconds)",
+                COLOURS["recording"],
+            )
+            request = {"name": self.settings.microphone}
+            try:
+                answer = self._ask("microphone_test", request, timeout=120)
+            except subprocess.TimeoutExpired:
+                logger.error("The microphone test took too long")
+                self._notify("The microphone did not answer. Nothing was changed.")
+                return
+            if answer is None:
+                return
+            choice = microphone_test.choose(answer["lost"])
+            if choice is None:
+                self._notify("The test heard no speech. Try again, and count louder.")
+                return
+            way, fade = choice
+            self._change_microphone(way, fade)
+            self._notify(
+                f"Done. After you press the keys, your microphone needs {fade:.1f} s before it "
+                'can hear you. "Listening" now appears only then.'
+            )
+
+        threading.Thread(target=test, name="microphone test", daemon=True).start()
+
+    def _change_microphone(self, way: str, fade: float) -> None:
+        self.settings = self.settings.change("microphone_way", way)
+        self.settings = self.settings.change("microphone_fade", str(round(fade, 2)))
+        self.settings.save()
+        self._set_fade()
+        self._controls.put(lambda: self.dictation.microphone.set_way(way))
 
     def _refresh(self) -> None:
         if self.icon is not None:
@@ -394,7 +444,9 @@ class App:
         """If a missing word can be heard in it, the model lost it; if not, the microphone did."""
         file = paths.data_dir() / "recordings" / f"{time.strftime('%Y-%m-%d %H.%M.%S')}.wav"
         file.parent.mkdir(parents=True, exist_ok=True)
-        save_wav(file, self.dictation.last_audio)
+        # Speakers can be slow to wake up, which would hide the first word of the recording.
+        silence = np.zeros(RATE, np.float32)
+        save_wav(file, np.concatenate([silence, self.dictation.last_audio]))
         self._notify(f"Saved to {file}")
         if sys.platform == "win32":
             os.startfile(file)
@@ -408,7 +460,7 @@ class App:
 
         threading.Thread(target=edit, name="names", daemon=True).start()
 
-    def _ask(self, window: str, request: dict) -> Optional[dict]:
+    def _ask(self, window: str, request: dict, timeout: Optional[float] = None) -> Optional[dict]:
         """
         Open a window and wait for the answer, which is None if it was cancelled.
         It is a separate process, because it and the tray each need a main thread.
@@ -419,6 +471,7 @@ class App:
             capture_output=True,
             encoding="utf-8",
             env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+            timeout=timeout,
         )
         if result.returncode != 0:
             logger.error("%s failed: %s", window, result.stderr[-500:])
