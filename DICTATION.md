@@ -9,6 +9,7 @@ You need [Python](https://www.python.org/downloads/) 3.9 or newer.
 
 **On Windows**, double-click `start-dictation.bat`. The first time, it installs what is needed
 and runs the setup. After that it just starts Locivox.
+If it cannot find Python, it offers to install it.
 
 **Anywhere else**, or to do it by hand, in the Locivox folder:
 
