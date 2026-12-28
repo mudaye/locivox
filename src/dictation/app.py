@@ -85,7 +85,7 @@ class App:
             self.ladder,
             self.store,
             self.vocabulary,
-            Microphone(settings.microphone),
+            Microphone(settings.microphone, settings.microphone_stays_on),
             self._deliver,
             self._notify,
             self._show_state,
@@ -147,7 +147,7 @@ class App:
             self.settings.hotkey,
             self.settings.mode,
             lambda: self._controls.put(self._start),
-            lambda: self._controls.put(self.dictation.stop),
+            lambda: self._controls.put(self._stop),
             lambda: self._controls.put(self.dictation.cancel),
         )
         self.hotkey.start()
@@ -155,6 +155,11 @@ class App:
     def _start(self) -> None:
         self.hotkey.keep_start_menu_closed()
         self.dictation.start(self.language)
+
+    def _stop(self) -> None:
+        if self.settings.mode == "toggle":
+            self.hotkey.keep_start_menu_closed()  # the keys were pressed a second time
+        self.dictation.stop()
 
     def toggle(self) -> None:
         if self.dictation.recording:
@@ -226,6 +231,23 @@ class App:
             visible=self.settings.language in ("hinglish", "minglish"),
         )
         yield menu.SEPARATOR
+        keys = readable(self.settings.hotkey)
+        for mode, name in (
+            ("hold", f"Hold {keys} while you speak"),
+            ("toggle", f"Press {keys} to start, and again to stop"),
+        ):
+            yield item(
+                name,
+                lambda _, __, mode=mode: self._change(mode=mode),
+                checked=lambda _, mode=mode: self.settings.mode == mode,
+                radio=True,
+            )
+        yield item(
+            "Keep the microphone on, to catch the first word",
+            self._switch_stay_on,
+            checked=lambda _: self.settings.microphone_stays_on,
+        )
+        yield menu.SEPARATOR
         yield item("Fix the last dictation...", self._fix, enabled=self.dictation.last is not None)
         for spec in self.ladder.needs_install(self.language):
             yield item(f"How to add {spec.name}", self._explain(spec))
@@ -240,8 +262,19 @@ class App:
         for name, value in values.items():
             self.settings = self.settings.change(name, value)
         self.settings.save()
+        if self.hotkey:
+            self.hotkey.chord.mode = self.settings.mode
         self._greeted = False
         self.dictation.prepare(self.language)
+        self._refresh()
+
+    def _switch_stay_on(self) -> None:
+        self.settings = self.settings.change(
+            "microphone_stays_on", "off" if self.settings.microphone_stays_on else "on"
+        )
+        self.settings.save()
+        stay_on = self.settings.microphone_stays_on
+        self._controls.put(lambda: self.dictation.microphone.set_stay_on(stay_on))
         self._refresh()
 
     def _refresh(self) -> None:
@@ -269,9 +302,9 @@ class App:
         if state == "opening":
             self.overlay.show("Wait, opening the microphone...", COLOURS[state])
         elif state == "recording":
-            self._say("Listening", COLOURS[state], meter=True)
+            self._say(f"Listening. {self.how_to_end}", COLOURS[state], meter=True)
         elif state == "working":
-            self._say("Transcribing...", COLOURS[state])
+            self._say("Got it. Writing it down...", COLOURS[state])
         elif state == "ready" and self._pasted:
             words = len(self._pasted.split())
             self._say(f"Pasted {words} word{'' if words == 1 else 's'}.")
@@ -287,6 +320,12 @@ class App:
     def how_to(self) -> str:
         how = "Hold" if self.settings.mode == "hold" else "Press"
         return f"{how} {readable(self.settings.hotkey)}"
+
+    @property
+    def how_to_end(self) -> str:
+        if self.settings.mode == "hold":
+            return "Let go when you finish."
+        return f"Press {readable(self.settings.hotkey)} again when you finish."
 
     def _say(self, line: str, colour: str = "", seconds: float = 0, meter: bool = False) -> None:
         """One line in the terminal and, given a colour, on the screen."""

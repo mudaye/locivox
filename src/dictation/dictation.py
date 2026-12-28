@@ -17,7 +17,7 @@ from typing import Callable, Deque, Dict, List, Optional
 import numpy as np
 
 from src.dictation import engines
-from src.dictation.audio import RATE, Segmenter, has_speech
+from src.dictation.audio import CONNECTING, RATE, Segmenter, has_speech, level_out, loudness
 from src.dictation.catalog import LANGUAGES, ModelSpec
 from src.dictation.ladder import Ladder
 from src.dictation.store import ModelStore
@@ -26,7 +26,6 @@ from src.dictation.text import Vocabulary, clean
 logger = logging.getLogger("locivox.dictation")
 
 SHORTEST = 0.3  # seconds; anything less is an accidental tap
-CONNECTING = 3.0  # seconds to wait for sound before calling it recording anyway
 MUTED = 0.0005  # a working microphone always picks up more than this
 
 
@@ -37,6 +36,13 @@ class Result:
     audio: np.ndarray
     took: float  # seconds from the key release to the text being pasted
     pasted: bool = True
+
+
+def opening_volume(audio: List[np.ndarray]) -> str:
+    """Shows whether a microphone fades in, which swallows the first word."""
+    start = np.concatenate(audio)[: 2 * RATE] if audio else np.zeros(0)
+    pieces = [start[i : i + RATE // 5] for i in range(0, len(start), RATE // 5)]
+    return " ".join(f"{20 * np.log10(max(1e-5, np.sqrt(np.mean(p * p)))):.0f}" for p in pieces)
 
 
 class _Take:
@@ -256,11 +262,12 @@ class Dictation:
             # Now that there is speech, a softer part of it counts too. True silence
             # is still skipped, because models invent words for it.
             if has_speech(part, soft=True):
-                take.texts.append(engine.transcribe(part, LANGUAGES[take.language]))
+                take.texts.append(engine.transcribe(level_out(part), LANGUAGES[take.language]))
         take.unread = []
 
     def _finish(self, take: _Take) -> None:
         self._segment(take, take.segmenter.finish())
+        logger.info("Volume at the start, every 0.2 s: %s dB", opening_volume(take.audio))
         text = self.vocabulary.apply(clean(" ".join(t for t in take.texts if t)))
         if not text:
             self.on_state("ready")
@@ -274,7 +281,11 @@ class Dictation:
         self.recent.setdefault(take.language, deque(maxlen=8)).append(audio[: 25 * RATE])
         seconds = len(audio) / RATE
         # Never log the text itself: it can hold anything the person says.
-        logger.info("%.1f s of %s in %.2f s with %s", seconds, take.language, took, self._engine_id)
+        volume = 20 * np.log10(max(1e-6, float(np.percentile(loudness(audio), 80))))
+        logger.info(
+            "%.1f s of %s in %.2f s with %s, volume %.0f dB",
+            seconds, take.language, took, self._engine_id, volume,
+        )
         self.on_state("ready")
         if not pasted:
             self.notify("The text is on the clipboard. Paste it to insert it.")

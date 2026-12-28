@@ -184,7 +184,7 @@ class _Window:
             half = self._px(1 + 8 * min(1.0, (level / 0.1) ** 0.5))
             x, middle = self._px(8 * i + 1), self._px(9)
             self.meter.coords(bar, x, middle - half, x + self._px(5), middle + half)
-            self.meter.itemconfigure(bar, fill=FRONT if level > 0.004 else DIM)
+            self.meter.itemconfigure(bar, fill=FRONT if level > 0.0015 else DIM)
 
     def _place(self) -> None:
         self.root.update_idletasks()

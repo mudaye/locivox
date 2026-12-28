@@ -47,7 +47,14 @@ Locivox starts and in the tray menu.
   meter, then what it pasted or what went wrong. Start speaking when it says *Listening*.
   On macOS, use the tray icon instead: green when ready, red while recording and amber while
   transcribing.
-- Press Esc, or any other key, while holding to cancel.
+- When you let go, it still records for a moment to catch your last word. *Got it* means that
+  everything has been recorded.
+- If the first word is still lost when you speak right away, tick *Keep the microphone on* in
+  the tray menu. Locivox then also hears the half second before the keys. That stays in memory,
+  is thrown away unless you dictate, and the microphone goes off after five unused minutes.
+- To avoid holding the keys, right-click the tray icon and choose to press once to start and
+  again to stop.
+- Press Esc to cancel. While holding, any other key cancels too.
 - Right-click the icon to change language, or to fix the last dictation. Tick a correction
   there and Locivox always makes it from then on. Teach it a name, such as "Srinivas", and it
   also catches other spellings that sound the same. Ordinary words are only matched exactly.
@@ -138,6 +145,7 @@ Change one with `python -m src.dictation set NAME VALUE`, then restart Locivox.
 | `auto_upgrade` | `on` | Test better models when idle |
 | `max_download_mb` | `700` | Largest model to download unasked |
 | `save_clips` | `off` | Keep the recordings you correct, to judge future upgrades |
+| `microphone_stays_on` | `off` | Listen between dictations, to catch the first word |
 | `microphone` | system default | Part of a name from `python -m src.dictation microphones` |
 | `models_dir` | app data | Where models are kept |
 

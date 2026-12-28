@@ -6,8 +6,9 @@ import logging
 import threading
 import time
 import wave
+from collections import deque
 from pathlib import Path
-from typing import List, Optional
+from typing import Deque, List, Optional
 
 import numpy as np
 
@@ -20,6 +21,9 @@ MIN_SEGMENT = 8.0  # do not cut shorter than this: short pieces cost more overal
 MAX_SEGMENT = 25.0  # models take at most 30 seconds
 PAUSE = 0.5
 QUEUE = 0.5  # seconds of sound the system holds for us while the processor is busy
+BEFORE_BLOCKS = 10  # of 50 ms each
+CONNECTING = 3.0  # seconds a microphone may take before its first sound
+SWITCH_OFF_AFTER = 300.0  # seconds without dictation before a microphone kept on goes off
 CATCH_UP = 1.0  # most to wait for sound still in the queue
 TAIL = 0.15  # people let go of the key while finishing their last word
 REOPEN_AFTER = 60.0  # look for a newly connected microphone this often, between dictations
@@ -32,7 +36,7 @@ def loudness(audio: np.ndarray) -> np.ndarray:
     return np.sqrt(np.mean(frames * frames, axis=1)) if len(frames) else np.zeros(0)
 
 
-def _quiet_level(levels: np.ndarray, ratio: float = 2.5, least: float = 0.004) -> float:
+def _quiet_level(levels: np.ndarray, ratio: float = 2.5, least: float = 0.0015) -> float:
     return max(least, ratio * float(np.percentile(levels, 10)))
 
 
@@ -46,8 +50,14 @@ def has_speech(audio: np.ndarray, soft: bool = False) -> bool:
         return False
     # A single word can fill the whole recording, with hardly any quiet to compare it to.
     ratio = 1.6 if soft or len(audio) < 2 * RATE else 2.5
-    level = _quiet_level(levels, ratio, 0.001 if soft else 0.004)
+    level = _quiet_level(levels, ratio, 0.001 if soft else 0.0015)
     return int(np.sum(levels > level)) >= 4
+
+
+def level_out(audio: np.ndarray) -> np.ndarray:
+    """Raise quiet speech to a normal volume. Models mishear it more otherwise."""
+    peak = float(np.abs(audio).max()) if len(audio) else 0.0
+    return audio * min(100.0, 0.5 / peak) if 0 < peak < 0.5 else audio
 
 
 def cut_point(audio: np.ndarray) -> Optional[int]:
@@ -118,10 +128,20 @@ class Microphone:
     stays truthful. Opening a microphone can take half a second, during which
     words are lost, so that part is done ahead of time. An opened microphone
     that has not been started captures nothing.
+
+    With `stay_on`, which the person has to choose, it keeps listening between
+    dictations and holds the last half second in memory, so that a word spoken
+    together with the key press is complete. Some laptop microphones also fade
+    in, which this hides. After five unused minutes it switches off.
     """
 
-    def __init__(self, name: str = ""):
+    def __init__(self, name: str = "", stay_on: bool = False):
         self.name = name
+        self.stay_on = stay_on
+        self._before: Deque[np.ndarray] = deque(maxlen=BEFORE_BLOCKS)
+        self._lock = threading.Lock()
+        self._last_block_at = 0.0
+        self._used_at = 0.0
         self._stream = None
         self._opened_at = 0.0
         self._started_at = 0.0
@@ -142,10 +162,25 @@ class Microphone:
         sd._terminate()
         sd._initialize()
         self._open(sd)
+        if self.stay_on:
+            self._used_at = time.monotonic()
+            self._stream.start()
+
+    def set_stay_on(self, stay_on: bool) -> None:
+        self.stay_on = stay_on
+        self._opened_at = 0.0
+        self.prepare()
 
     def start(self, on_audio) -> None:
         import sounddevice as sd
 
+        if self.stay_on:
+            now = time.monotonic()
+            if now - max(self._last_block_at, self._opened_at + CONNECTING) > 0.5:
+                self._opened_at = 0.0  # switched off after a while, or unplugged
+                self.prepare()
+            self._start_from_before(on_audio)
+            return
         self._on_audio = on_audio
         if self._stream is not None:
             try:
@@ -155,6 +190,16 @@ class Microphone:
                 self._opened_at = 0.0  # unplugged, or lost while the computer slept
         self.prepare()
         self._begin()
+
+    def _start_from_before(self, on_audio) -> None:
+        with self._lock:
+            now = self._used_at = time.monotonic()
+            self._first_at, self._seconds, self._started_at = 0.0, 0.0, now
+            if self._before:
+                self._first_at, self._started_at = now, now - self._stream.latency
+                on_audio(np.concatenate(self._before))
+                self._before.clear()
+            self._on_audio = on_audio
 
     def _begin(self) -> None:
         self._first_at = self._seconds = 0.0
@@ -180,7 +225,10 @@ class Microphone:
         self.stop()
 
     def stop(self) -> None:
-        if self._stream is not None:
+        with self._lock:
+            self._on_audio = None
+            self._used_at = time.monotonic()
+        if self._stream is not None and not self.stay_on:
             self._stream.stop()
 
     def _open(self, sd) -> None:
@@ -205,12 +253,23 @@ class Microphone:
         def callback(block, frames, when, status):
             if status and status.input_overflow:
                 logger.warning("The computer was too busy, and some sound was lost")
-            if self._first_at:
-                self._seconds += len(block) / rate
-            else:
-                self._first_at = time.monotonic()
             audio = block[:, 0].copy()
-            self._on_audio(self._resampler(audio) if self._resampler else audio)
+            if self._resampler is not None:
+                audio = self._resampler(audio)
+            with self._lock:
+                now = self._last_block_at = time.monotonic()
+                if self._on_audio is None:
+                    self._before.append(audio)
+                    if now - self._used_at > SWITCH_OFF_AFTER:
+                        self._before.clear()
+                        self._last_block_at = self._opened_at = -CONNECTING
+                        raise sd.CallbackStop
+                    return
+                if self._first_at:
+                    self._seconds += len(block) / rate
+                else:
+                    self._first_at = now
+                self._on_audio(audio)
 
         return sd.InputStream(
             samplerate=rate,

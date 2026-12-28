@@ -38,6 +38,7 @@ class Settings:
     max_download_mb: int = 700  # larger models are offered, never fetched unasked
     save_clips: bool = False  # keep corrected dictations to judge upgrades
     microphone: str = ""  # part of a device name; empty means the system default
+    microphone_stays_on: bool = False  # so that words spoken with the key press are kept
     models_dir: str = field(default_factory=lambda: str(data_dir() / "models"))
 
     def __post_init__(self) -> None:

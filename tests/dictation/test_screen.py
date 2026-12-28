@@ -61,7 +61,7 @@ class Editor:
 
 
 class Microphone:
-    def __init__(self, name=""):
+    def __init__(self, name="", stay_on=False):
         pass
 
     def start(self, on_audio):
@@ -144,6 +144,26 @@ def test_hold_speak_release_pastes(app, editor, win_first):
     # The editor still has the focus: neither the pill nor the Start menu took it.
     editor.wait_for((True, "kal meeting hai, कल "))
     wait_until(lambda: app.state == "ready")
+
+
+def test_press_once_to_start_and_again_to_stop(app, editor):
+    from pynput.keyboard import Controller, Key
+
+    menu = {str(i): i for i in app.icon.menu.items}
+    menu["Press Ctrl+Win to start, and again to stop"](app.icon)
+    wait_until(lambda: app.state == "ready")
+    keyboard = Controller()
+
+    def press():
+        with keyboard.pressed(Key.ctrl, Key.cmd):
+            time.sleep(0.1)
+
+    press()
+    wait_until(lambda: app.state == "recording")
+    time.sleep(0.5)
+    assert app.state == "recording"  # letting go did not stop it
+    press()
+    editor.wait_for((True, "kal meeting hai, कल "))
 
 
 def test_tap_explains_itself(app, editor, monkeypatch):

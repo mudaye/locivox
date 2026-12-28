@@ -10,6 +10,7 @@ from src.dictation.audio import (
     Segmenter,
     cut_point,
     has_speech,
+    level_out,
     load_wav,
     save_wav,
 )
@@ -167,6 +168,7 @@ class SoundCard:
         pass
 
     _initialize = _terminate
+    CallbackStop = type("CallbackStop", (Exception,), {})
 
     def query_devices(self, device, kind=None):
         return {"default_samplerate": 48000.0, "name": "Fake", "hostapi": 0}
@@ -215,3 +217,32 @@ def test_microphone_that_refuses_16_khz_is_resampled(sound_card):
     microphone, heard = Microphone(), []
     microphone.start(heard.append)
     assert abs(len(heard[0]) - 800) <= 1
+
+
+def test_quiet_speech_is_heard_and_raised():
+    quiet = (0.03 * speech(3) + noise(3, 0.0001)).astype(np.float32)
+    assert has_speech(quiet)
+    assert 0.3 < np.abs(level_out(quiet)).max() <= 0.5
+    assert np.array_equal(level_out(np.zeros(10)), np.zeros(10))
+
+
+def test_microphone_that_stays_on_keeps_what_came_before_the_key(sound_card, monkeypatch):
+    microphone, heard = Microphone(stay_on=True), []
+    microphone.prepare()  # the fake sends 0.4 s as soon as it is started
+    microphone.start(heard.append)
+    assert len(heard[0]) == 8 * 800
+    microphone.stop()
+    assert sound_card.log == ["open", "start"]  # still on
+    microphone._stream.callback(np.zeros((800, 1), np.float32), 0, None, None)
+    assert len(heard) == 1  # and what comes after is not part of the dictation
+
+    monkeypatch.setattr("src.dictation.audio.SWITCH_OFF_AFTER", 0.0)
+    with pytest.raises(sound_card.CallbackStop):
+        microphone._stream.callback(np.zeros((800, 1), np.float32), 0, None, None)
+    monkeypatch.setattr("src.dictation.audio.SWITCH_OFF_AFTER", 300.0)
+    microphone.start(heard.append)  # comes back on by itself
+    assert sound_card.log == ["open", "start", "close", "open", "start"] and len(heard) == 2
+
+    microphone.stop()
+    microphone.set_stay_on(False)
+    assert sound_card.log[-2:] == ["close", "open"]  # open, but not listening
