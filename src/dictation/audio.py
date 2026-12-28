@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import threading
 import time
 import wave
@@ -27,6 +28,7 @@ SWITCH_OFF_AFTER = 300.0  # seconds without dictation before a microphone kept o
 CATCH_UP = 1.0  # most to wait for sound still in the queue
 TAIL = 0.25  # people let go of the key while finishing their last word
 REOPEN_AFTER = 60.0  # look for a newly connected microphone this often, between dictations
+LONG_AGO = -math.inf  # not 0: the clock starts there when the computer does
 
 
 def loudness(audio: np.ndarray) -> np.ndarray:
@@ -140,10 +142,10 @@ class Microphone:
         self.stay_on = stay_on
         self._before: Deque[np.ndarray] = deque(maxlen=BEFORE_BLOCKS)
         self._lock = threading.Lock()
-        self._last_block_at = 0.0
+        self._last_block_at = LONG_AGO
         self._used_at = 0.0
         self._stream = None
-        self._opened_at = 0.0
+        self._opened_at = LONG_AGO
         self._started_at = 0.0
         self._first_at = 0.0  # when the first block of this recording arrived
         self._seconds = 0.0  # received since then
@@ -168,7 +170,7 @@ class Microphone:
 
     def set_stay_on(self, stay_on: bool) -> None:
         self.stay_on = stay_on
-        self._opened_at = 0.0
+        self._opened_at = LONG_AGO
         self.prepare()
 
     def start(self, on_audio) -> None:
@@ -177,7 +179,7 @@ class Microphone:
         if self.stay_on:
             now = time.monotonic()
             if now - max(self._last_block_at, self._opened_at + CONNECTING) > 0.5:
-                self._opened_at = 0.0  # switched off after a while, or unplugged
+                self._opened_at = LONG_AGO  # switched off after a while, or unplugged
                 self.prepare()
             self._start_from_before(on_audio)
             return
@@ -187,7 +189,7 @@ class Microphone:
                 self._begin_or_reconnect()
                 return
             except sd.PortAudioError:
-                self._opened_at = 0.0  # unplugged, or lost while the computer slept
+                self._opened_at = LONG_AGO  # unplugged, or lost while the computer slept
         self.prepare()
         self._begin_or_reconnect()
 
@@ -200,11 +202,11 @@ class Microphone:
         if self._sound_arrives():
             return
         logger.warning("The microphone sent nothing, so it is opened again")
-        self._opened_at = 0.0
+        self._opened_at = LONG_AGO
         self.prepare()
         self._begin()
         if not self._sound_arrives():
-            self._opened_at = 0.0
+            self._opened_at = LONG_AGO
             raise RuntimeError("it is not sending any sound")
 
     def _sound_arrives(self) -> bool:
@@ -244,7 +246,7 @@ class Microphone:
                 time.sleep(0.01)
             if self._seconds < wanted - 0.2:
                 logger.warning("%.1f s of sound was lost", wanted - self._seconds)
-                self._opened_at = 0.0  # it may have stopped working: open it afresh
+                self._opened_at = LONG_AGO  # it may have stopped working: open it afresh
         self.stop()
 
     def stop(self) -> None:
@@ -285,7 +287,7 @@ class Microphone:
                     self._before.append(audio)
                     if now - self._used_at > SWITCH_OFF_AFTER:
                         self._before.clear()
-                        self._last_block_at = self._opened_at = -CONNECTING
+                        self._last_block_at = self._opened_at = LONG_AGO
                         raise sd.CallbackStop
                     return
                 if self._first_at:

@@ -1,4 +1,5 @@
 import sys
+import time
 
 import numpy as np
 import pytest
@@ -206,7 +207,12 @@ def test_microphone_is_opened_ahead_and_reused(sound_card):
     assert [len(h) for h in heard] == [800] * 16
 
 
-def test_microphone_works_without_preparing_and_after_being_unplugged(sound_card):
+@pytest.mark.parametrize("computer_on_for", [5, 100_000])
+def test_microphone_works_without_preparing_and_after_being_unplugged(
+    sound_card, monkeypatch, computer_on_for
+):
+    clock, now = time.monotonic, time.monotonic()
+    monkeypatch.setattr("time.monotonic", lambda: clock() - now + computer_on_for)
     microphone, heard = Microphone(), []
     microphone.start(heard.append)
     microphone.stop()
