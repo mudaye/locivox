@@ -4,7 +4,16 @@ import numpy as np
 import pytest
 
 from src.dictation.catalog import LANGUAGES, resolve
-from src.dictation.latin import distances, encode, heard, in_latin, initials, spell, tidy
+from src.dictation.latin import (
+    distances,
+    encode,
+    heard,
+    in_latin,
+    initials,
+    mostly_english,
+    spell,
+    tidy,
+)
 
 
 @pytest.mark.parametrize(
@@ -18,7 +27,17 @@ from src.dictation.latin import distances, encode, heard, in_latin, initials, sp
         ),
         ("mr", "एंड थेन स्टार्टिंग तो स्पेक", "and then starting to speak"),
         ("mr", "लॅपटॉप स्लो झालाय रिस्टार्ट करून बघ", "laptop slow jhalay restart karun bagh"),
+        (
+            "mr",
+            "उद्या ऑफिसमध्ये मीटिंग आहे प्लीज सगळ्यांना सांग",
+            "udya officemadhye meeting ahe please sagalyanna sang",
+        ),
         ("hi", "कल मीटिंग है", "kal meeting hai"),
+        (
+            "hi",
+            "कल ऑफिस मे मीटिंग है प्लीज सबको बता दो",
+            "kal office mein meeting hai please sabko bata do",
+        ),
         ("hi", "क्या तुम मुझे वो डॉक्यूमेंट भेज सकते हो", "kya tum mujhe wo document bhej sakte ho"),
         # English that the model spelled letter by letter: "have always been in the same".
         ("hi", "हवे अल्वएसे बेन इन थे समे", "have always been in the same"),
@@ -100,3 +119,17 @@ def test_only_the_languages_written_in_latin_letters_are_changed():
     assert tidy("मीटिंग आहे", LANGUAGES[resolve("marathi", "devanagari")]) == "मीटिंग आहे"
     assert LANGUAGES[resolve("marathi")].latin
     assert not LANGUAGES[resolve("english")].latin
+
+
+def test_mostly_english():
+    assert mostly_english("लुकिंग ऐट द टू चाइल्ड व्हाट आई कैन", "hi")
+    assert not mostly_english("मेल अकाउंट सेटअप डायलॉग बॉक्स प्रदर्शित होता है", "hi")
+    assert not mostly_english("कल मीटिंग है तो मैं ऑफिस जाऊंगा", "hi")
+    assert not mostly_english("ओके थैंक यू", "hi")  # too short to tell
+    assert not mostly_english("", "mr")
+
+
+def test_common_hindi_spellings():
+    written = "वो आए तो उसे कहना कि छेनू आया था"
+    assert in_latin(written, "hi") == "wo aaye to use kehna ki chhenu aaya tha"
+    assert in_latin("पहले रहना कहा जगह सहयोग", "hi") == "pehle rehna kaha jagah sahyog"

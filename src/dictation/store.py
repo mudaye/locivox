@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
 
-from src.dictation.catalog import FLEX_PAGE, FLEX_REPO, ModelSpec
+from src.dictation.catalog import FLEX_PAGE, FLEX_REPO, MODELS, ModelSpec
 
 logger = logging.getLogger("locivox.dictation.store")
 
@@ -31,10 +31,16 @@ class ModelStore:
         return self.root / spec.id
 
     def installed(self, spec: ModelSpec) -> bool:
+        if spec.parts:
+            return all(self.installed(MODELS[part]) for part in spec.parts)
         # The marker is written last, so an interrupted download never counts.
         return (self.path(spec) / ".complete").exists()
 
     def install(self, spec: ModelSpec, progress: Optional[Progress] = None) -> Path:
+        if spec.parts:  # shared with the languages that use them alone
+            for part in spec.parts:
+                self.install(MODELS[part], progress)
+            return self.root
         folder = self.path(spec)
         if self.installed(spec):
             return folder

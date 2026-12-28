@@ -5,7 +5,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from src.dictation import store as store_module
-from src.dictation.catalog import ModelSpec
+from src.dictation.catalog import LANGUAGES, MODELS, ModelSpec
+from src.dictation.engines import PairEngine
 from src.dictation.keyboard import Chord
 from src.dictation.settings import Settings
 from src.dictation.store import ModelStore, ModelUnavailable
@@ -140,3 +141,32 @@ def test_full_disk_is_reported(server, tmp_path, monkeypatch):
     monkeypatch.setattr(store_module.shutil, "disk_usage", lambda path: usage)
     with pytest.raises(ModelUnavailable, match="free"):
         ModelStore(tmp_path).install(server["spec"])
+
+
+def test_a_pair_shares_its_models_with_other_languages(tmp_path):
+    store = ModelStore(tmp_path)
+    pair = MODELS["indic-hi-english"]
+    for part in pair.parts:
+        assert not store.installed(pair)
+        (tmp_path / part).mkdir()
+        (tmp_path / part / ".complete").touch()
+    assert store.installed(pair)
+    assert store.install(pair) == tmp_path  # nothing to download
+
+
+def test_the_english_model_takes_over_only_for_english_speech():
+    class Fake:
+        def __init__(self, text):
+            self.text, self.languages = text, []
+
+        def transcribe(self, audio, language, names=()):
+            self.languages.append(language.id)
+            return self.text
+
+    hindi, english = Fake("कल ऑफिस में मीटिंग है प्लीज सबको बता दो"), Fake("What can I do?")
+    engine = PairEngine(hindi, english)
+    assert engine.transcribe(None, LANGUAGES["hinglish"]) == hindi.text
+    assert english.languages == []
+    hindi.text = "व्हाट कैन आई डू फॉर यू"
+    assert engine.transcribe(None, LANGUAGES["hinglish"]) == "What can I do?"
+    assert english.languages == ["english"]

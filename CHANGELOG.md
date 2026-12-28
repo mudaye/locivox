@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Names you teach it are recognised by sound, however they were misheard
 - Hindi, Marathi and Minglish written in Latin letters, with English words given back their
   spelling, or in Devanagari if you prefer
+- Hinglish and Minglish switch to the English model by themselves when you speak mostly English
 - Filler-word removal, a personal vocabulary, and a window for fixing the last dictation
 
 ### Fixed
