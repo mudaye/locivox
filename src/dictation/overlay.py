@@ -1,0 +1,206 @@
+"""
+The small pill at the bottom of the screen that shows what Locivox is doing.
+
+Windows hides new tray icons and may mute notifications, so without this a
+person can hold the hotkey and see nothing at all. The window runs as its own
+process, because it and the tray icon each need a main thread.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import queue
+import subprocess
+import sys
+import threading
+from typing import Optional
+
+logger = logging.getLogger("locivox.dictation.overlay")
+
+
+class Overlay:
+    """The app's side: sends what to show, and never waits for the window."""
+
+    def __init__(self) -> None:
+        self._messages: "queue.Queue[Optional[dict]]" = queue.Queue()
+        self._process: Optional[subprocess.Popen] = None
+
+    def open(self) -> None:
+        if sys.platform == "darwin":
+            return  # there, a second Python process would take focus from the app in front
+        try:
+            self._process = subprocess.Popen(
+                [sys.executable, "-m", "src.dictation.overlay"],
+                stdin=subprocess.PIPE,
+                encoding="utf-8",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except OSError:
+            logger.exception("Could not open the status window")
+            return
+        threading.Thread(target=self._send, name="overlay", daemon=True).start()
+
+    @property
+    def visible(self) -> bool:
+        return self._process is not None and self._process.poll() is None
+
+    def show(self, text: str, colour: str, seconds: float = 0, meter: bool = False) -> None:
+        """Show a line of text. With no `seconds`, it stays until the next message."""
+        self._messages.put({"text": text, "colour": colour, "seconds": seconds, "meter": meter})
+
+    def level(self, loudness: float) -> None:
+        self._messages.put({"level": round(loudness, 4)})
+
+    def hide(self) -> None:
+        self._messages.put({"hide": True})
+
+    def close(self) -> None:
+        self._messages.put(None)
+
+    def _send(self) -> None:
+        pipe = self._process.stdin
+        try:
+            while True:
+                message = self._messages.get()
+                if message is None:
+                    pipe.close()
+                    return
+                pipe.write(json.dumps(message) + "\n")
+                pipe.flush()
+        except (OSError, ValueError):
+            logger.warning("The status window closed")
+
+
+BACK, FRONT, DIM = "#202124", "#f1f3f4", "#5f6368"
+BARS = 5
+
+
+class _Window:
+    def __init__(self) -> None:
+        if sys.platform == "win32":
+            import ctypes
+
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)  # sharp text on scaled screens
+        import tkinter as tk
+
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.root.overrideredirect(True)
+        self.root.attributes("-topmost", True, "-alpha", 0.95)
+        self.root.configure(bg=BACK)
+        self.unit = max(1.0, self.root.winfo_fpixels("1i") / 96)
+        side = self._px(18)
+        self.dot = tk.Canvas(
+            self.root, width=side, height=side, bg=BACK, highlightthickness=0
+        )
+        self.circle = self.dot.create_oval(
+            self._px(3), self._px(3), self._px(15), self._px(15), width=0
+        )
+        self.label = tk.Label(
+            self.root,
+            bg=BACK,
+            fg=FRONT,
+            font=("Segoe UI" if sys.platform == "win32" else "", 11),
+            wraplength=self._px(520),
+            justify="left",
+        )
+        self.meter = tk.Canvas(
+            self.root, width=self._px(8 * BARS), height=side, bg=BACK, highlightthickness=0
+        )
+        self.bars = [
+            self.meter.create_rectangle(0, 0, 0, 0, fill=FRONT, width=0) for _ in range(BARS)
+        ]
+        self.dot.grid(row=0, column=0, padx=(self._px(14), self._px(8)), pady=self._px(10))
+        self.label.grid(row=0, column=1, padx=(0, self._px(16)))
+        self.levels = [0.0] * BARS
+        self.hiding: Optional[str] = None
+        self.incoming: "queue.Queue[Optional[dict]]" = queue.Queue()
+
+    def _px(self, size: float) -> int:
+        return round(size * self.unit)
+
+    def _never_take_focus(self) -> None:
+        """Text is pasted into the app in front, so this window must never be it."""
+        if sys.platform != "win32":
+            return
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        user32.GetAncestor.restype = ctypes.c_void_p
+        window = ctypes.c_void_p(user32.GetAncestor(ctypes.c_void_p(self.root.winfo_id()), 2))
+        extended, click_through, no_activate = -20, 0x20, 0x8000000
+        style = user32.GetWindowLongW(window, extended)
+        user32.SetWindowLongW(window, extended, style | click_through | no_activate)
+
+    def run(self) -> None:
+        threading.Thread(target=self._read, daemon=True).start()
+        self._poll()
+        self.root.mainloop()
+
+    def _read(self) -> None:
+        for line in sys.stdin:
+            self.incoming.put(json.loads(line))
+        self.incoming.put(None)  # Locivox has quit
+
+    def _poll(self) -> None:
+        while True:
+            try:
+                message = self.incoming.get_nowait()
+            except queue.Empty:
+                break
+            if message is None:
+                self.root.destroy()
+                return
+            self._handle(message)
+        self.root.after(50, self._poll)
+
+    def _handle(self, message: dict) -> None:
+        if "level" in message:
+            self.levels = self.levels[1:] + [message["level"]]
+            self._draw_levels()
+            return
+        if self.hiding:
+            self.root.after_cancel(self.hiding)
+            self.hiding = None
+        if message.get("hide"):
+            self._hide()
+            return
+        self.dot.itemconfigure(self.circle, fill=message["colour"])
+        self.label.configure(text=message["text"])
+        if message["meter"]:
+            self.levels = [0.0] * BARS
+            self._draw_levels()
+            self.meter.grid(row=0, column=2, padx=(0, self._px(16)))
+        else:
+            self.meter.grid_remove()
+        self._place()
+        if message["seconds"]:
+            self.hiding = self.root.after(int(message["seconds"] * 1000), self._hide)
+
+    def _draw_levels(self) -> None:
+        for i, (bar, level) in enumerate(zip(self.bars, self.levels)):
+            # Ordinary speech is around 0.02 to 0.1, so the scale is not linear.
+            half = self._px(1 + 8 * min(1.0, (level / 0.1) ** 0.5))
+            x, middle = self._px(8 * i + 1), self._px(9)
+            self.meter.coords(bar, x, middle - half, x + self._px(5), middle + half)
+            self.meter.itemconfigure(bar, fill=FRONT if level > 0.004 else DIM)
+
+    def _place(self) -> None:
+        self.root.update_idletasks()
+        width, height = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
+        x = (self.root.winfo_screenwidth() - width) // 2
+        y = self.root.winfo_screenheight() - height - self._px(80)  # clear of the taskbar
+        self.root.geometry(f"{width}x{height}+{x}+{y}")
+        # Tk gives the keyboard focus to windows it shows, but not to borderless ones.
+        self.root.deiconify()
+        self._never_take_focus()
+
+    def _hide(self) -> None:
+        self.hiding = None
+        self.root.withdraw()
+
+
+if __name__ == "__main__":
+    sys.stdin.reconfigure(encoding="utf-8")
+    _Window().run()

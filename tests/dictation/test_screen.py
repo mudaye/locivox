@@ -1,0 +1,156 @@
+"""
+The whole app on a real Windows desktop: keys pressed, text pasted into another
+program, and the status pill on screen. Only the microphone and model are fake.
+"""
+
+import queue
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+from src.dictation import app as app_module
+from src.dictation import engines
+from src.dictation.settings import Settings
+from src.dictation.store import ModelStore
+from tests.dictation.test_audio import speech
+
+pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="needs a Windows desktop")
+
+# Stands in for the person's own program. Reports what is typed into it.
+EDITOR = """
+import tkinter as tk
+root = tk.Tk()
+root.geometry("500x200+50+50")
+box = tk.Text(root)
+box.pack()
+root.attributes("-topmost", True)
+def report():
+    print(repr((root.focus_displayof() is not None, box.get("1.0", "end-1c"))), flush=True)
+    root.after(100, report)
+root.after(300, lambda: (root.focus_force(), box.focus_force()))
+report()
+root.mainloop()
+"""
+
+
+class Editor:
+    def __init__(self):
+        self.process = subprocess.Popen(
+            [sys.executable, "-c", EDITOR], stdout=subprocess.PIPE, text=True
+        )
+        self.lines = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        for line in self.process.stdout:
+            self.lines.put(line)
+
+    def wait_for(self, expected, timeout=10):
+        end, seen = time.monotonic() + timeout, None
+        while time.monotonic() < end:
+            try:
+                seen = eval(self.lines.get(timeout=1))
+            except queue.Empty:
+                continue
+            if seen == expected:
+                return
+        raise AssertionError(f"wanted {expected}, last saw {seen}")
+
+
+class Microphone:
+    def __init__(self, name=""):
+        pass
+
+    def start(self, on_audio):
+        on_audio(speech(2))
+
+    def stop(self):
+        pass
+
+
+class Engine:
+    def transcribe(self, audio, language):
+        return "kal meeting hai, कल"
+
+
+@pytest.fixture
+def editor():
+    e = Editor()
+    e.wait_for((True, ""))
+    yield e
+    e.process.kill()
+
+
+@pytest.fixture
+def app(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOCIVOX_HOME", str(tmp_path))
+    monkeypatch.setattr(app_module, "Microphone", Microphone)
+    monkeypatch.setattr(ModelStore, "install", lambda self, spec, progress=None: tmp_path)
+    defaults = tuple(
+        (lambda *a: Engine()) if d is engines.create else d
+        for d in app_module.Dictation.__init__.__defaults__
+    )
+    monkeypatch.setattr(app_module.Dictation.__init__, "__defaults__", defaults)
+    running = app_module.App(Settings(auto_upgrade=False))
+    thread = threading.Thread(target=running.run, daemon=True)
+    thread.start()
+    wait_until(lambda: running.state == "ready" and running.icon is not None)
+    time.sleep(1)
+    yield running
+    running.icon.stop()
+    thread.join(10)
+    assert not thread.is_alive()
+
+
+def wait_until(condition, timeout=15):
+    end = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < end, "timed out"
+        time.sleep(0.05)
+
+
+def dot_colour():
+    """The colour of the status pill's dot, if the pill is on screen."""
+    from PIL import ImageGrab
+
+    screen = ImageGrab.grab().convert("RGB")
+    width, height = screen.size
+    bottom = screen.crop((0, height - 200, width, height))
+    colours = {c for _, c in bottom.getcolors(maxcolors=1 << 24)}
+    for state, wanted in app_module.COLOURS.items():
+        rgb = tuple(int(wanted[i : i + 2], 16) for i in (1, 3, 5))
+        if any(max(abs(a - b) for a, b in zip(rgb, c)) <= 14 for c in colours):
+            return state
+    return None
+
+
+@pytest.mark.parametrize("win_first", [False, True])
+def test_hold_speak_release_pastes(app, editor, win_first, capfd):
+    from pynput.keyboard import Controller, Key
+
+    keyboard = Controller()
+    keys = [Key.cmd, Key.ctrl] if win_first else [Key.ctrl, Key.cmd]
+    for key in keys:
+        keyboard.press(key)
+    wait_until(lambda: app.state == "recording")
+    time.sleep(0.5)
+    from PIL import ImageGrab
+    ImageGrab.grab().crop((250, 550, 774, 768)).save("pill.png")
+    assert dot_colour() == "recording"
+    for key in reversed(keys):
+        keyboard.release(key)
+    # The editor still has the focus: neither the pill nor the Start menu took it.
+    editor.wait_for((True, "kal meeting hai, कल "))
+    wait_until(lambda: app.state == "ready")
+
+
+def test_tap_explains_itself(app, editor, monkeypatch):
+    monkeypatch.setattr(Microphone, "start", lambda self, on_audio: on_audio(speech(0.1)))
+    said = []
+    monkeypatch.setattr(app, "_say", lambda line, *rest: said.append(line))
+    app._start()
+    app.dictation.stop()
+    assert any("too short" in line for line in said)

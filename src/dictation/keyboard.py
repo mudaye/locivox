@@ -13,6 +13,8 @@ from typing import Callable, Iterable
 
 logger = logging.getLogger("locivox.dictation.keyboard")
 
+UNUSED_KEY = 0xE8  # a Windows key code that no keyboard or program uses
+
 
 def on_wayland() -> bool:
     return sys.platform.startswith("linux") and bool(os.environ.get("WAYLAND_DISPLAY"))
@@ -104,13 +106,28 @@ class Hotkey:
         )
 
     def _press(self, key) -> None:
+        if getattr(key, "vk", None) == UNUSED_KEY:
+            return
         self.chord.press(self._listener.canonical(key))
 
     def _release(self, key) -> None:
+        if getattr(key, "vk", None) == UNUSED_KEY:
+            return
         self.chord.release(self._listener.canonical(key))
 
     def start(self) -> None:
         self._listener.start()
+        self._listener.wait()  # raises if the system refused to let us listen
+
+    def keep_start_menu_closed(self) -> None:
+        """
+        Letting go of Win on its own opens the Start menu, which would then
+        receive the text. Any other key pressed in between prevents that.
+        """
+        if sys.platform == "win32":
+            from pynput.keyboard import Controller, KeyCode
+
+            Controller().tap(KeyCode.from_vk(UNUSED_KEY))
 
     def stop(self) -> None:
         self._listener.stop()

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import queue
+import sys
 import threading
 import time
 from collections import deque
@@ -25,6 +26,7 @@ from src.dictation.text import Vocabulary, clean
 logger = logging.getLogger("locivox.dictation")
 
 SHORTEST = 0.3  # seconds; anything less is an accidental tap
+MUTED = 0.0005  # a working microphone always picks up more than this
 
 
 @dataclass
@@ -66,6 +68,8 @@ class Dictation:
         on_state: Callable[[str], None] = lambda state: None,
         create: Callable = engines.create,
         clock: Callable[[], float] = time.monotonic,
+        on_level: Callable[[float], None] = lambda loudness: None,
+        on_download: Callable[[ModelSpec, int, int], None] = lambda spec, done, total: None,
     ):
         self.ladder = ladder
         self.store = store
@@ -76,6 +80,8 @@ class Dictation:
         self.on_state = on_state
         self.create = create
         self.clock = clock
+        self.on_level = on_level
+        self.on_download = on_download
         self.last: Optional[Result] = None
         # Recent speech for timing new models. Only ever held in memory.
         self.recent: Dict[str, Deque[np.ndarray]] = {}
@@ -102,6 +108,7 @@ class Dictation:
 
         def on_audio(block: np.ndarray) -> None:
             take.audio.append(block)
+            self.on_level(float(np.sqrt(np.mean(block * block))) if len(block) else 0.0)
             segment = take.segmenter.add(block)
             if segment is not None:
                 self._jobs.put(lambda: self._segment(take, segment))
@@ -124,6 +131,7 @@ class Dictation:
         if sum(map(len, take.audio)) < SHORTEST * RATE:
             take.cancelled = True
             self.on_state("ready")
+            self.notify("That was too short. Keep recording for as long as you speak.")
             return
         self.on_state("working")
         self._jobs.put(lambda: self._finish(take))
@@ -201,7 +209,11 @@ class Dictation:
         if not self.store.installed(spec):
             self.on_state("downloading")
             self.notify(f"Downloading {spec.name} ({spec.download_mb} MB). This happens once.")
-        engine = self.create(spec, self.store.install(spec), self.ladder.hardware)
+        engine = self.create(
+            spec,
+            self.store.install(spec, lambda done, total: self.on_download(spec, done, total)),
+            self.ladder.hardware,
+        )
         engine.transcribe(np.zeros(RATE, np.float32), LANGUAGES[language])  # first run is slow
         self._engine, self._engine_id = engine, spec.id
 
@@ -216,7 +228,7 @@ class Dictation:
         text = self.vocabulary.apply(clean(" ".join(t for t in take.texts if t)))
         if not text:
             self.on_state("ready")
-            self.notify("No speech was heard.")
+            self.notify(self._why_nothing(take))
             return
         pasted = self.deliver(text)
         took = self.clock() - take.released_at
@@ -234,3 +246,11 @@ class Dictation:
         if lower is not None:
             self.notify(f"That was too slow, so I switched to {lower.name}.")
             self.prepare(take.language)
+
+    @staticmethod
+    def _why_nothing(take: _Take) -> str:
+        peak = max((float(np.abs(b).max()) for b in take.audio if len(b)), default=0.0)
+        if peak < MUTED:
+            where = " and Settings > Privacy > Microphone" if sys.platform == "win32" else ""
+            return f"The microphone sent only silence. Check that it is not muted{where}."
+        return "No speech was heard. Try speaking louder or closer to the microphone."

@@ -21,7 +21,7 @@ class FakeStore:
     def installed(self, spec):
         return spec.id in self.requested
 
-    def install(self, spec):
+    def install(self, spec, progress=None):
         if spec.id in self.missing:
             raise ModelUnavailable(spec.id)
         self.requested.append(spec.id)
@@ -126,9 +126,14 @@ def test_silence_is_never_transcribed(world):
     assert "No speech" in world.messages[-1]
 
 
-def test_accidental_tap_does_nothing(world):
+def test_tap_pastes_nothing_and_says_why(world):
     world.dictate(speech(0.2))
-    assert world.pasted == [] and world.messages == []
+    assert world.pasted == [] and "too short" in world.messages[0]
+
+
+def test_muted_microphone_is_explained(world):
+    world.dictate(np.zeros(3 * RATE, np.float32))
+    assert world.pasted == [] and "only silence" in world.messages[0]
 
 
 def test_cancel_discards_everything(world):

@@ -22,6 +22,7 @@ from src.dictation.clips import ClipStore
 from src.dictation.dictation import Dictation
 from src.dictation.keyboard import Hotkey, Paster, on_wayland
 from src.dictation.ladder import Ladder
+from src.dictation.overlay import Overlay
 from src.dictation.settings import Settings
 from src.dictation.store import ModelStore
 from src.dictation.text import Vocabulary
@@ -73,6 +74,10 @@ class App:
         self.hotkey: Optional[Hotkey] = None
         self.icon = None
         self.state = "downloading"
+        self.overlay = Overlay()
+        self._percent = -1
+        self._pasted = ""  # shown once the dictation is done
+        self._greeted = False
         self.dictation = Dictation(
             self.ladder,
             self.store,
@@ -81,6 +86,8 @@ class App:
             self._deliver,
             self._notify,
             self._show_state,
+            on_level=self.overlay.level,
+            on_download=self._show_download,
         )
         self.tuner = Tuner(self.ladder, self.store, self.clips, lambda: self.dictation.busy)
         self._closing = threading.Event()
@@ -97,6 +104,8 @@ class App:
         me = {"pid": os.getpid(), "started": psutil.Process().create_time()}
         paths.pid_file().write_text(json.dumps(me), encoding="utf-8")
         threading.Thread(target=self._control, name="controls", daemon=True).start()
+        self.overlay.open()
+        self._say("Getting ready...", COLOURS["downloading"])
         self._listen()
         self.dictation.prepare(self.language)
         if self.settings.auto_upgrade:
@@ -108,6 +117,7 @@ class App:
             if self.hotkey:
                 self.hotkey.stop()
             self.dictation.close()
+            self.overlay.close()
             paths.pid_file().unlink(missing_ok=True)
 
     def _control(self) -> None:
@@ -131,11 +141,15 @@ class App:
         self.hotkey = Hotkey(
             self.settings.hotkey,
             self.settings.mode,
-            lambda: self._controls.put(lambda: self.dictation.start(self.language)),
+            lambda: self._controls.put(self._start),
             lambda: self._controls.put(self.dictation.stop),
             lambda: self._controls.put(self.dictation.cancel),
         )
         self.hotkey.start()
+
+    def _start(self) -> None:
+        self.hotkey.keep_start_menu_closed()
+        self.dictation.start(self.language)
 
     def toggle(self) -> None:
         if self.state == "recording":
@@ -147,7 +161,9 @@ class App:
         if self.hotkey:
             self.hotkey.wait_until_released()
         # The space keeps the next dictation from running into this one.
-        return self.paster.paste(text + " ")
+        pasted = self.paster.paste(text + " ")
+        self._pasted = text if pasted else ""
+        return pasted
 
     # -- upgrades --------------------------------------------------------------
 
@@ -190,8 +206,7 @@ class App:
                 radio=True,
             )
 
-        how = "Hold" if self.settings.mode == "hold" else "Press"
-        yield item(f"{how} {readable(self.settings.hotkey)} to dictate", None, enabled=False)
+        yield item(f"{self.how_to} to dictate", None, enabled=False)
         yield item(f"Model: {self.ladder.current(self.language).name}", None, enabled=False)
         yield menu.SEPARATOR
         for choice in SPOKEN:
@@ -219,6 +234,7 @@ class App:
         for name, value in values.items():
             self.settings = self.settings.change(name, value)
         self.settings.save()
+        self._greeted = False
         self.dictation.prepare(self.language)
         self._refresh()
 
@@ -244,9 +260,50 @@ class App:
             self.icon.title = f"Locivox: {state}"
             if state == "ready":
                 self._refresh()
+        if state == "recording":
+            self._say("Listening", COLOURS[state], meter=True)
+        elif state == "working":
+            self._say("Transcribing...", COLOURS[state])
+        elif state == "ready" and self._pasted:
+            words = len(self._pasted.split())
+            self._say(f"Pasted {words} word{'' if words == 1 else 's'}.")
+            self.overlay.show(shorten(self._pasted), COLOURS[state], 3)
+            self._pasted = ""
+        elif state == "ready" and not self._greeted:
+            self._greeted = True
+            self._say(f"Ready. {self.how_to} and speak.", COLOURS[state], 8)
+        elif state == "ready":
+            self.overlay.hide()
+
+    @property
+    def how_to(self) -> str:
+        how = "Hold" if self.settings.mode == "hold" else "Press"
+        return f"{how} {readable(self.settings.hotkey)}"
+
+    def _say(self, line: str, colour: str = "", seconds: float = 0, meter: bool = False) -> None:
+        """One line in the terminal and, given a colour, on the screen."""
+        if sys.stdout is not None:
+            print(line, flush=True)
+        if colour:
+            self.overlay.show(line, colour, seconds, meter)
+
+    def _show_download(self, spec: ModelSpec, done: int, total: int) -> None:
+        percent = 100 * done // total if total else 0
+        if percent == self._percent or self.state == "recording":
+            return
+        self._percent = percent
+        self.overlay.show(
+            f"Downloading {spec.name}: {percent}% of {spec.download_mb} MB. This happens once.",
+            COLOURS["downloading"],
+        )
+        if percent % 10 == 0 and sys.stdout is not None:
+            print(f"Downloading {spec.name}: {percent}%", flush=True)
 
     def _notify(self, message: str) -> None:
         logger.info("%s", message)
+        self._say(message, COLOURS[self.state], 6)
+        if self.overlay.visible:
+            return
         if self.icon is not None and self.icon.HAS_NOTIFICATION:
             try:
                 self.icon.notify(message, "Locivox")
@@ -283,6 +340,11 @@ class App:
             self.clips.add(last.language, last.audio, answer["text"])
         if answer["learn"]:
             self._notify(f"Learned {len(answer['learn'])} correction(s).")
+
+
+def shorten(text: str, limit: int = 160) -> str:
+    """The end of a long text, which is the part still being thought about."""
+    return text if len(text) <= limit else "..." + text[-limit:].partition(" ")[2]
 
 
 def readable(hotkey: str) -> str:
