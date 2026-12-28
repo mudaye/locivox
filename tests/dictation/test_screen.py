@@ -74,7 +74,7 @@ class Microphone:
 
 
 class Engine:
-    def transcribe(self, audio, language):
+    def transcribe(self, audio, language, names=()):
         return "kal meeting hai, कल"
 
 
@@ -173,3 +173,37 @@ def test_tap_explains_itself(app, editor, monkeypatch):
     app.dictation.start(app.language)
     app.dictation.stop()
     assert any("too short" in line for line in said)
+
+
+# Opens the real window, types a name into it and saves.
+NAMES_WINDOW = """
+import tkinter as tk
+from src.dictation import names_window
+
+def parts(widget):
+    yield widget
+    for child in widget.winfo_children():
+        yield from parts(child)
+
+def fill_in(window):
+    box = next(w for w in parts(window) if isinstance(w, tk.Text))
+    box.insert("end", "\\nरोहन")
+    save = next(w for w in parts(window) if isinstance(w, tk.Button) and w["text"] == "Save")
+    save.invoke()
+
+mainloop = tk.Tk.mainloop
+tk.Tk.mainloop = lambda self, n=0: (self.after(300, fill_in, self), mainloop(self, n))
+names_window.main()
+"""
+
+
+def test_my_names(app, monkeypatch):
+    run = subprocess.run
+    monkeypatch.setattr(
+        app_module.subprocess,
+        "run",
+        lambda command, **options: run([sys.executable, "-c", NAMES_WINDOW], **options),
+    )
+    app.vocabulary.set_my_names(["Rohan Deshpande"])
+    {str(i): i for i in app.icon.menu.items}["My names..."](app.icon)
+    wait_until(lambda: app.vocabulary.my_names() == ["Rohan Deshpande", "रोहन"])

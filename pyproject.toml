@@ -62,7 +62,7 @@ gui = [
 ]
 dictation = [
     "pywhispercpp>=1.5",
-    "sherpa-onnx>=1.12",
+    "sherpa-onnx>=2.0",
     "pynput>=1.7.7",
     "pystray>=0.19.5",
     "pillow>=10",

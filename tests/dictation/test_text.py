@@ -1,5 +1,6 @@
 import pytest
 
+from src.dictation.engines import hints
 from src.dictation.text import Vocabulary, clean, corrections, word_errors
 
 
@@ -89,3 +90,26 @@ def test_common_words_are_never_matched_by_sound(tmp_path):
 def test_impossible_devanagari_is_repaired():
     assert clean("आाना") == "आना" and clean("अाना") == "आना"
     assert clean("मैं और मेरी तन्हाई को कौआ अॅप") == "मैं और मेरी तन्हाई को कौआ अॅप"
+
+
+def test_my_names(tmp_path):
+    v = Vocabulary(tmp_path / "words.txt", tmp_path / "names.txt")
+    v.set_my_names(["Rohan  Deshpande", "", "Meera"])
+    v = Vocabulary(tmp_path / "words.txt", tmp_path / "names.txt")
+    assert v.names == ["Locivox", "Rohan Deshpande", "Meera"]
+    assert v.apply("I am Rohun Desh Pandey.") == "I am Rohan Deshpande."
+    assert v.apply("Rohan Deshmukh met Rohit Deshpande.") == "Rohan Deshmukh met Rohit Deshpande."
+    # Too short to be told apart by sound from ordinary words.
+    assert v.apply("a mere mirror") == "a mere mirror"
+
+
+def test_listed_names_that_differ_only_in_vowels_stay_apart(tmp_path):
+    v = Vocabulary(tmp_path / "words.txt", tmp_path / "names.txt")
+    v.set_my_names(["Samir Kulkarni", "Samar Kulkarni"])
+    assert v.apply("Samir Kulkarni and Samar Kulkarni") == "Samir Kulkarni and Samar Kulkarni"
+
+
+def test_hints_skip_what_the_model_cannot_spell():
+    assert hints(["Rohan Deshpande", "Jean-Luc", "Zoë", "समीर", "Q8", "Al"]) == (
+        "Rohan Deshpande/Rohan/Deshpande/Jean Luc/Jean/Luc/Zoe"
+    )

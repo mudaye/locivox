@@ -298,12 +298,13 @@ def transcribe(args) -> int:
     language = resolve(args.language or settings.language, settings.script)
     spec = MODELS[args.model] if args.model else ladder.current(language)
     audio = load_wav(args.file)
+    vocabulary = Vocabulary(paths.vocabulary_file(), paths.names_file())
     if len(audio) > 30 * RATE:
         raise ValueError("Please use a recording of 30 seconds or less")
     engine = engines.create(spec, store.install(spec, _progress), ladder.hardware)
     start = time.perf_counter()
-    text = engine.transcribe(audio, LANGUAGES[language])
+    text = engine.transcribe(audio, LANGUAGES[language], vocabulary.names)
     took = time.perf_counter() - start
-    print(Vocabulary(paths.vocabulary_file()).apply(clean(text)))
+    print(vocabulary.apply(clean(text)))
     print(f"[{spec.name}: {len(audio) / RATE:.1f} s of speech in {took:.2f} s]", file=sys.stderr)
     return 0

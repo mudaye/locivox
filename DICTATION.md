@@ -52,6 +52,8 @@ Locivox starts and in the tray menu.
 - If the first word is still lost when you speak right away, tick *Keep the microphone on* in
   the tray menu. Locivox then also hears the half second before the keys. That stays in memory,
   is thrown away unless you dictate, and the microphone goes off after five unused minutes.
+- Names are hard to guess. List yours under *My names* in the tray menu: people in full, places,
+  products. In English, Locivox then listens for them. Hindi and Marathi cannot do this yet.
 - If words go missing, choose *Save and play the last recording* in the tray menu. If you can
   hear the word, the model missed it. If you cannot, the microphone did.
 - To avoid holding the keys, right-click the tray icon and choose to press once to start and

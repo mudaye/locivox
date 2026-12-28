@@ -74,7 +74,7 @@ class App:
         self.store = ModelStore(settings.models_dir)
         self.ladder = build_ladder(settings, self.store)
         self.clips = ClipStore(paths.clips_dir())
-        self.vocabulary = Vocabulary(paths.vocabulary_file())
+        self.vocabulary = Vocabulary(paths.vocabulary_file(), paths.names_file())
         self.paster = Paster(settings.paste_keys)
         self.hotkey: Optional[Hotkey] = None
         self.icon = None
@@ -270,6 +270,7 @@ class App:
             checked=lambda _: self.settings.microphone_stays_on,
         )
         yield menu.SEPARATOR
+        yield item("My names...", self._edit_names)
         yield item("Fix the last dictation...", self._fix, enabled=self.dictation.last is not None)
         yield item(
             "Save and play the last recording",
@@ -398,25 +399,41 @@ class App:
         if sys.platform == "win32":
             os.startfile(file)
 
-    def _fix_last(self) -> None:
-        last = self.dictation.last
-        if last is None:
-            return
-        # A separate process, because the tray and the window each need a main thread.
-        window = subprocess.run(
-            [sys.executable, "-m", "src.dictation.fix_window"],
-            input=json.dumps({"text": last.text, "can_save": self.settings.save_clips}),
+    def _edit_names(self) -> None:
+        def edit() -> None:
+            answer = self._ask("names_window", {"names": self.vocabulary.my_names()})
+            if answer is not None:
+                self.vocabulary.set_my_names(answer["names"])
+                self._notify("Saved. Locivox now listens for these names in English.")
+
+        threading.Thread(target=edit, name="names", daemon=True).start()
+
+    def _ask(self, window: str, request: dict) -> Optional[dict]:
+        """
+        Open a window and wait for the answer, which is None if it was cancelled.
+        It is a separate process, because it and the tray each need a main thread.
+        """
+        result = subprocess.run(
+            [sys.executable, "-m", f"src.dictation.{window}"],
+            input=json.dumps(request),
             capture_output=True,
             encoding="utf-8",
             env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         )
-        if window.returncode != 0:
-            logger.error("The correction window failed: %s", window.stderr[-500:])
-            self._notify("The correction window could not be opened.")
+        if result.returncode != 0:
+            logger.error("%s failed: %s", window, result.stderr[-500:])
+            self._notify("The window could not be opened.")
+            return None
+        return json.loads(result.stdout) if result.stdout.strip() else None
+
+    def _fix_last(self) -> None:
+        last = self.dictation.last
+        if last is None:
             return
-        if not window.stdout.strip():
-            return  # closed without saving
-        answer = json.loads(window.stdout)
+        request = {"text": last.text, "can_save": self.settings.save_clips}
+        answer = self._ask("fix_window", request)
+        if answer is None:
+            return
         for wrong, right in answer["learn"]:
             self.vocabulary.add(wrong, right)
         if self.settings.save_clips and len(last.audio) <= 25 * 16000:

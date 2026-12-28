@@ -86,7 +86,7 @@ class World:
         world = self
 
         class Engine:
-            def transcribe(self, audio, language):
+            def transcribe(self, audio, language, names=()):
                 world.time += world.cost.get(spec.id, 0.1)
                 world.calls.append((spec.id, language.id, len(audio) / RATE))
                 return world.says.get(spec.id, "hello there")

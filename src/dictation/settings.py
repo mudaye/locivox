@@ -91,6 +91,10 @@ def vocabulary_file() -> Path:
     return config_dir() / "dictation-vocabulary.txt"
 
 
+def names_file() -> Path:
+    return config_dir() / "my-names.txt"
+
+
 def clips_dir() -> Path:
     return data_dir() / "clips"
 

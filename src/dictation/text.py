@@ -11,7 +11,7 @@ import difflib
 import re
 import unicodedata
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from src.vocabulary import VocabularyManager
 
@@ -92,10 +92,14 @@ def _word_sound(word: str) -> str:
 
 def is_name(text: str) -> bool:
     """
-    Whether to match by sound. Only one capitalised, distinctive word qualifies:
-    teaching "ride" or "Right" must never touch the other.
+    Whether a correction is a name, to match by sound. Only one capitalised,
+    distinctive word qualifies: teaching "ride" or "Right" must never touch the other.
     """
     return text.isascii() and text.isalpha() and text[0].isupper() and len(sound(text)) >= 6
+
+
+def _consonants(text: str) -> str:
+    return re.sub(r"[aeiou]", "", sound(text))
 
 
 class Vocabulary:
@@ -103,13 +107,26 @@ class Vocabulary:
     Replacements the person has asked for, stored in Locivox's usual vocabulary
     format. Words are matched exactly, because a wrong guess in a dictated message
     is worse than a missed correction. Names, which are misheard differently each
-    time, are also matched by sound.
+    time, are also matched by sound. Those come from corrections and from the
+    person's own list, which has one name on each line.
     """
 
     BUILT_IN = ("Locivox",)
 
-    def __init__(self, file: Path):
+    def __init__(self, file: Path, names_file: Optional[Path] = None):
         self.file = Path(file)
+        self.names_file = names_file
+        self.reload()
+
+    def my_names(self) -> List[str]:
+        if self.names_file is None or not self.names_file.exists():
+            return []
+        lines = self.names_file.read_text(encoding="utf-8").splitlines()
+        return [" ".join(line.split()) for line in lines if line.strip()]
+
+    def set_my_names(self, names: List[str]) -> None:
+        self.names_file.parent.mkdir(parents=True, exist_ok=True)
+        self.names_file.write_text("\n".join(names) + "\n", encoding="utf-8")
         self.reload()
 
     def reload(self) -> None:
@@ -120,8 +137,23 @@ class Vocabulary:
             tuple(wrong.lower().split()): right for wrong, right in manager.replacements.items()
         }
         self._longest = max((len(k) for k in self._replacements), default=0)
-        names = [*self.BUILT_IN, *manager.replacements.values()]
-        self._names = {sound(name): name for name in names if is_name(name)}
+        taught = [name for name in manager.replacements.values() if is_name(name)]
+        self.names = [*self.BUILT_IN, *taught, *self.my_names()]
+        # A full name has enough sound to be matched safely. "Meera" alone does not:
+        # it is only a hint to the speech model.
+        self._names = {sound(name): name for name in self.names if len(sound(name)) >= 6}
+        # Vowels are what gets misheard most, so a long full name is also matched on its
+        # consonants. Six of them never matched by chance in a million words of text.
+        # Anything looser would turn one member of a family into another.
+        self._full_names: Dict[str, str] = {}
+        for name in self.names:
+            key = _consonants(name)
+            if " " in name and len(key) >= 6:
+                # Two listed names that share their consonants need their vowels.
+                self._full_names[key] = "" if key in self._full_names else name
+
+    def _name(self, heard: str) -> Optional[str]:
+        return self._names.get(sound(heard)) or self._full_names.get(_consonants(heard))
 
     def apply(self, text: str) -> str:
         # Compared word by word rather than with regex \b, which treats Devanagari
@@ -134,7 +166,7 @@ class Vocabulary:
                 span = words[i : i + size]
                 right = self._replacements.get(tuple(_bare(w) for w in span))
                 if right is None and size <= 4:
-                    right = self._names.get(sound(" ".join(span)))
+                    right = self._name(" ".join(span))
                 # Do not match across a sentence break.
                 if right and all(w[-1] not in EDGE for w in span[:-1]):
                     before = span[0][: len(span[0]) - len(span[0].lstrip(EDGE))]

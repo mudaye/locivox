@@ -263,7 +263,10 @@ class Dictation:
             # Now that there is speech, a softer part of it counts too. True silence
             # is still skipped, because models invent words for it.
             if has_speech(part, soft=True):
-                take.texts.append(engine.transcribe(level_out(part), LANGUAGES[take.language]))
+                text = engine.transcribe(
+                    level_out(part), LANGUAGES[take.language], self.vocabulary.names
+                )
+                take.texts.append(text)
         take.unread = []
 
     def _finish(self, take: _Take) -> None:

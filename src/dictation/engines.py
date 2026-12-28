@@ -7,8 +7,11 @@ from __future__ import annotations
 
 import importlib.util
 import math
+import re
+import tempfile
+import unicodedata
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, Sequence
 
 import numpy as np
 
@@ -21,7 +24,11 @@ FULL_WINDOW = 1500  # Whisper's encoder window: 1500 steps cover 30 seconds
 
 
 class Engine(Protocol):
-    def transcribe(self, audio: np.ndarray, language: Language) -> str: ...
+    """`names` are words to listen for. Only the English models can use them so far."""
+
+    def transcribe(
+        self, audio: np.ndarray, language: Language, names: Sequence[str] = ()
+    ) -> str: ...
 
 
 def encoder_window(seconds: float) -> int:
@@ -69,12 +76,39 @@ class WhisperCppEngine:
         segments = self._model.transcribe(audio, language=language.code, audio_ctx=window)
         return " ".join(s.text.strip() for s in segments).strip()
 
-    def transcribe(self, audio: np.ndarray, language: Language) -> str:
+    def transcribe(
+        self, audio: np.ndarray, language: Language, names: Sequence[str] = ()
+    ) -> str:
         window = encoder_window(len(audio) / SAMPLE_RATE)
         text = self._run(audio, language, window)
         if window < FULL_WINDOW and is_looping(text):
             text = self._run(audio, language, FULL_WINDOW)
         return text
+
+
+def hints(names: Sequence[str]) -> str:
+    """
+    Names in the form sherpa-onnx wants. Each word of a full name counts by itself
+    too. One name with a letter that the model does not know would disable them all.
+    """
+    found = {}
+    for name in names:
+        plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+        words = re.findall(r"[A-Za-z']+", plain)
+        if words and all(c.isascii() or unicodedata.category(c)[0] in "LM" for c in name):
+            for hint in (" ".join(words), *words):
+                if len(hint) >= 3:
+                    found[hint] = None
+    return "/".join(found)
+
+
+def _word_pieces(tokens: Path, target: Path) -> str:
+    """Rebuild the vocabulary that sherpa-onnx needs to spell names, from the token list."""
+    lines = tokens.read_text(encoding="utf-8").splitlines()
+    pieces = [line.rsplit(" ", 1)[0] for line in lines]
+    rows = (f"{p}\t{-max(0, i - 1)}\n" for i, p in enumerate(pieces) if p != "<blk>")
+    target.write_text("".join(rows), encoding="utf-8")
+    return str(target)
 
 
 class SherpaEngine:
@@ -84,6 +118,7 @@ class SherpaEngine:
         # When speech starts at the very first sample, the Marathi model missed the
         # first word of 6 in 20 clips. With silence before it, 4, and fewer other mistakes.
         self._lead_in = kind != "sherpa-whisper"
+        self._takes_names = kind == "sherpa-transducer"
         if kind == "sherpa-ctc":
             self._recognizer = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
                 model=str(folder / "model.int8.onnx"),
@@ -91,14 +126,22 @@ class SherpaEngine:
                 num_threads=threads,
             )
         elif kind == "sherpa-transducer":
-            self._recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
-                encoder=str(folder / "encoder.int8.onnx"),
-                decoder=str(folder / "decoder.int8.onnx"),
-                joiner=str(folder / "joiner.int8.onnx"),
-                tokens=str(folder / "tokens.txt"),
-                num_threads=threads,
-                model_type="nemo_transducer",
-            )
+            with tempfile.TemporaryDirectory() as temporary:
+                tokens = folder / "tokens.txt"
+                self._recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+                    encoder=str(folder / "encoder.int8.onnx"),
+                    decoder=str(folder / "decoder.int8.onnx"),
+                    joiner=str(folder / "joiner.int8.onnx"),
+                    tokens=str(tokens),
+                    num_threads=threads,
+                    model_type="nemo_transducer",
+                    # Needed for names. In testing they rose from 33 right to 41 of 43,
+                    # and never appeared in 200 recordings that did not contain them.
+                    decoding_method="modified_beam_search",
+                    modeling_unit="bpe",
+                    bpe_vocab=_word_pieces(tokens, Path(temporary) / "bpe.vocab"),
+                    hotwords_score=1.5,
+                )
         else:
             self._recognizer = sherpa_onnx.OfflineRecognizer.from_whisper(
                 encoder=str(folder / "encoder.int8.onnx"),
@@ -108,10 +151,16 @@ class SherpaEngine:
                 num_threads=threads,
             )
 
-    def transcribe(self, audio: np.ndarray, language: Language) -> str:
+    def transcribe(
+        self, audio: np.ndarray, language: Language, names: Sequence[str] = ()
+    ) -> str:
         if self._lead_in:
             audio = np.concatenate([np.zeros(int(LEAD_IN * SAMPLE_RATE), np.float32), audio])
-        stream = self._recognizer.create_stream()
+        listen_for = hints(names) if self._takes_names else ""
+        if listen_for:
+            stream = self._recognizer.create_stream(hotwords=listen_for)
+        else:
+            stream = self._recognizer.create_stream()
         # Only Whisper reads this. The default of 6 tokens a second cuts off fast speech.
         stream.set_option("max_tokens_per_second", "15")
         stream.accept_waveform(SAMPLE_RATE, audio)
@@ -127,7 +176,9 @@ class FasterWhisperEngine:
 
         self._model = WhisperModel(str(folder), device="cuda", compute_type="float16")
 
-    def transcribe(self, audio: np.ndarray, language: Language) -> str:
+    def transcribe(
+        self, audio: np.ndarray, language: Language, names: Sequence[str] = ()
+    ) -> str:
         segments, _ = self._model.transcribe(audio, language=language.code, beam_size=5)
         return " ".join(s.text.strip() for s in segments).strip()
 
@@ -149,7 +200,9 @@ class FlexEngine:
         spec.loader.exec_module(module)
         self._model = module.IndicTranscribeOV(str(folder / "flex"), device="CPU")
 
-    def transcribe(self, audio: np.ndarray, language: Language) -> str:
+    def transcribe(
+        self, audio: np.ndarray, language: Language, names: Sequence[str] = ()
+    ) -> str:
         result = self._model.transcribe(audio, lang=language.code, mode=language.flex_mode)
         return str(result["text"]).strip()
 
