@@ -29,6 +29,12 @@ computer. If your system drive is small, choose a folder on another drive.
 If Locivox is installed as a package with `pip install "locivox[dictation]"`, use
 `locivox-dictate` in place of `python -m src.dictation`.
 
+### Update
+
+On Windows, double-click `update-dictation.bat`. It closes Locivox, gets the newest version and
+starts it again. Your settings, models and recordings are kept. The version is shown when
+Locivox starts and in the tray menu.
+
 ## Use
 
 | Computer | Hold to dictate |

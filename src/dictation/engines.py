@@ -16,6 +16,7 @@ from src.dictation.catalog import Language, ModelSpec
 from src.dictation.hardware import Hardware
 
 SAMPLE_RATE = 16000
+LEAD_IN = 0.5  # seconds of silence
 FULL_WINDOW = 1500  # Whisper's encoder window: 1500 steps cover 30 seconds
 
 
@@ -80,6 +81,9 @@ class SherpaEngine:
     def __init__(self, folder: Path, threads: int, kind: str):
         import sherpa_onnx
 
+        # When speech starts at the very first sample, the Marathi model missed the
+        # first word of 6 in 20 clips. With silence before it, 4, and fewer other mistakes.
+        self._lead_in = kind != "sherpa-whisper"
         if kind == "sherpa-ctc":
             self._recognizer = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
                 model=str(folder / "model.int8.onnx"),
@@ -105,6 +109,8 @@ class SherpaEngine:
             )
 
     def transcribe(self, audio: np.ndarray, language: Language) -> str:
+        if self._lead_in:
+            audio = np.concatenate([np.zeros(int(LEAD_IN * SAMPLE_RATE), np.float32), audio])
         stream = self._recognizer.create_stream()
         # Only Whisper reads this. The default of 6 tokens a second cuts off fast speech.
         stream.set_option("max_tokens_per_second", "15")

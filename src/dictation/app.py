@@ -27,6 +27,7 @@ from src.dictation.settings import Settings
 from src.dictation.store import ModelStore
 from src.dictation.text import Vocabulary
 from src.dictation.tuner import Tuner
+from src.dictation.version import version
 
 logger = logging.getLogger("locivox.dictation.app")
 
@@ -75,6 +76,7 @@ class App:
         self.hotkey: Optional[Hotkey] = None
         self.icon = None
         self.state = "downloading"
+        self.version = version()
         self.overlay = Overlay()
         self._percent = -1
         self._pasted = ""  # shown once the dictation is done
@@ -101,6 +103,7 @@ class App:
     # -- running ---------------------------------------------------------------
 
     def run(self) -> None:
+        logger.info("Locivox dictation, version %s", self.version)
         paths.pid_file().parent.mkdir(parents=True, exist_ok=True)
         me = {"pid": os.getpid(), "started": psutil.Process().create_time()}
         paths.pid_file().write_text(json.dumps(me), encoding="utf-8")
@@ -210,6 +213,7 @@ class App:
 
         yield item(f"{self.how_to} to dictate", None, enabled=False)
         yield item(f"Model: {self.ladder.current(self.language).name}", None, enabled=False)
+        yield item(f"Version: {self.version}", None, enabled=False)
         yield menu.SEPARATOR
         for choice in SPOKEN:
             yield language(choice)

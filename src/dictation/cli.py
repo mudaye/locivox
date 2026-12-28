@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import signal
+import subprocess
 import sys
 import time
 from dataclasses import asdict
@@ -14,6 +15,7 @@ from typing import List, Optional
 from src.dictation import settings as paths
 from src.dictation.catalog import FLEX_PAGE, LANGUAGES, MODELS, SPOKEN, resolve
 from src.dictation.settings import Settings
+from src.dictation.version import version
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -35,6 +37,7 @@ def _parser() -> argparse.ArgumentParser:
         prog="locivox-dictate", description="Hold a key and dictate into any app, offline."
     )
     parser.set_defaults(action=run)
+    parser.add_argument("--version", action="version", version=f"Locivox dictation {version()}")
     commands = parser.add_subparsers(metavar="command")
 
     def add(name, action, help):
@@ -44,6 +47,7 @@ def _parser() -> argparse.ArgumentParser:
 
     add("run", run, "start dictation (the default)")
     add("setup", setup, "choose a language and record a few sentences to test models with")
+    add("update", update, "get the newest version")
     add("status", status, "show this computer, the models in use and what comes next")
     add("microphones", microphones, "list microphones")
     add("toggle", toggle, "start or stop recording in the running app (Linux and macOS)")
@@ -91,6 +95,7 @@ def run(args) -> int:
 
     _not_while_running()
     start_logging()
+    print(f"Locivox dictation, version {version()}")
     settings = Settings.load()
     language = LANGUAGES[resolve(settings.language, settings.script)].name
     how = "Hold" if settings.mode == "hold" else "Press"
@@ -150,6 +155,26 @@ def setup(args) -> int:
     return 0
 
 
+def update(args) -> int:
+    from src.dictation import version as program
+    from src.dictation.app import running_pid
+
+    pid = running_pid()
+    if pid:
+        # Left running, the old version would still be the one that answers the hotkey.
+        import psutil
+
+        print("Closing Locivox...")
+        process = psutil.Process(pid)
+        process.terminate()
+        process.wait(10)
+    print("Getting the newest version...")
+    program.update()
+    # This process still has the old version loaded, so ask a new one.
+    subprocess.run([sys.executable, "-m", "src.dictation", "--version"], check=True)
+    return 0
+
+
 def status(args) -> int:
     from src.dictation.app import running_pid
     from src.dictation.clips import ClipStore
@@ -157,6 +182,7 @@ def status(args) -> int:
     settings, store, ladder = _parts()
     hw = ladder.hardware
     gpu = "NVIDIA GPU" if hw.cuda else "no NVIDIA GPU"
+    print(f"Version:  {version()}")
     print(f"Computer: {hw.cores} cores, {hw.ram_mb / 1024:.0f} GB memory, {gpu}")
     print(f"Running:  {'yes' if running_pid() else 'no'}")
     print(f"Limit:    {settings.time_limit:g} s after a 10 s sentence\n")
