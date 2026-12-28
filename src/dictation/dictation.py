@@ -106,7 +106,14 @@ class Dictation:
         take = _Take(language)
         self._take = take
 
+        pressed_at = self.clock()
+
         def on_audio(block: np.ndarray) -> None:
+            if not take.audio:
+                # Only now is it true: a microphone can take half a second to open,
+                # and words spoken before that are lost.
+                self.on_state("recording")
+                logger.info("The microphone opened in %.2f s", self.clock() - pressed_at)
             take.audio.append(block)
             self.on_level(float(np.sqrt(np.mean(block * block))) if len(block) else 0.0)
             segment = take.segmenter.add(block)
@@ -120,14 +127,13 @@ class Dictation:
             logger.exception("Could not open the microphone")
             self.on_state("error")
             self.notify(f"Could not open the microphone: {e}")
-            return
-        self.on_state("recording")
 
     def stop(self) -> None:
-        take = self._end()
+        released_at = self.clock()
+        take = self._end(self.microphone.finish)
         if take is None:
             return
-        take.released_at = self.clock()
+        take.released_at = released_at
         if sum(map(len, take.audio)) < SHORTEST * RATE:
             take.cancelled = True
             self.on_state("ready")
@@ -137,17 +143,21 @@ class Dictation:
         self._jobs.put(lambda: self._finish(take))
 
     def cancel(self) -> None:
-        take = self._end()
+        take = self._end(self.microphone.stop)
         if take is not None:
             take.cancelled = True
             self.on_state("ready")
 
-    def _end(self) -> Optional[_Take]:
+    @property
+    def recording(self) -> bool:
+        return self._take is not None
+
+    def _end(self, close_microphone: Callable[[], None]) -> Optional[_Take]:
         take = self._take
         if take is None:
             return None
         try:
-            self.microphone.stop()
+            close_microphone()
         except Exception:
             logger.exception("The microphone did not close cleanly")
         self._take = None

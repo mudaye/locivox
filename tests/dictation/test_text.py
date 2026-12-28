@@ -68,3 +68,19 @@ def test_word_errors():
     assert word_errors("one two three", "one too three four") == (2, 3)
     assert word_errors("कल मीटिंग है।", "कल मीटिंग है") == (0, 3)
     assert word_errors("one two", "") == (2, 2)
+
+
+def test_names_are_matched_by_sound(tmp_path):
+    v = Vocabulary(tmp_path / "words.txt")
+    for heard in ("low C-box", "Losi Box", "Lossy Vox", "loci vox", "locivox"):
+        assert v.apply(f"I use {heard}, daily.") == "I use Locivox, daily."
+    v.add("shree nivas", "Srinivas")
+    assert v.apply("ask Shri Nivas") == "ask Srinivas"
+
+
+def test_common_words_are_never_matched_by_sound(tmp_path):
+    v = Vocabulary(tmp_path / "words.txt")
+    v.add("write", "Right")
+    v.add("rider", "ride carefully")
+    text = "ride on the right box, the box office, or lose a box"
+    assert v.apply(text) == text

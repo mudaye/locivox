@@ -14,6 +14,10 @@ from typing import Dict, List, Tuple
 
 HF = "https://huggingface.co"
 WHISPER_CPP = f"{HF}/ggerganov/whisper.cpp/resolve/main"
+PARAKEET_SMALL = (  # pinned, because this copy of NVIDIA's model is an individual's
+    f"{HF}/punitd/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8/resolve/"
+    "66a4fa70643dc7ce25c9b38b2f87e1b35ddad33d"
+)
 PARAKEET = f"{HF}/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/main"
 INDIC = f"{HF}/NiranjanYadavIN/indicconformer-sherpa-onnx/resolve/main"
 FLEX_REPO = "omkar9896/indic-transcribe-openvino-int8"
@@ -81,28 +85,25 @@ def _whisper(id: str, name: str, file: str, download_mb: int, ram_mb: int) -> Mo
     )
 
 
+def _parakeet(id: str, name: str, folder: str, download_mb: int, ram_mb: int) -> ModelSpec:
+    names = ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
+    return ModelSpec(
+        id=id,
+        name=name,
+        engine="sherpa-transducer",
+        download_mb=download_mb,
+        ram_mb=ram_mb,
+        files=tuple((n, f"{folder}/{n}") for n in names),
+    )
+
+
 MODELS: Dict[str, ModelSpec] = {
     m.id: m
     for m in (
-        _whisper("whisper-base", "Whisper base", "ggml-base.en-q8_0.bin", 82, 350),
-        # Takes the place of Whisper small. On two cores and 25 clips of Indian English,
-        # Parakeet made fewer mistakes (27% against 34%) and took a quarter of the time.
-        ModelSpec(
-            id="parakeet",
-            name="Parakeet",
-            engine="sherpa-transducer",
-            download_mb=662,
-            ram_mb=1500,
-            files=tuple(
-                (n, f"{PARAKEET}/{n}")
-                for n in (
-                    "encoder.int8.onnx",
-                    "decoder.int8.onnx",
-                    "joiner.int8.onnx",
-                    "tokens.txt",
-                )
-            ),
-        ),
+        # These replace Whisper base and small, which on Indian English were slower
+        # and made about twice as many mistakes. DICTATION.md has the figures.
+        _parakeet("parakeet-small", "Parakeet small", PARAKEET_SMALL, 137, 500),
+        _parakeet("parakeet", "Parakeet", PARAKEET, 662, 1500),
         _whisper("whisper-turbo", "Whisper turbo", "ggml-large-v3-turbo-q5_0.bin", 574, 1600),
         ModelSpec(
             id="whisper-turbo-gpu",
@@ -133,7 +134,7 @@ LANGUAGES: Dict[str, Language] = {
         Language(
             "english",
             "Indian English",
-            ("whisper-base", "parakeet", "whisper-turbo", "whisper-turbo-gpu"),
+            ("parakeet-small", "parakeet", "whisper-turbo", "whisper-turbo-gpu"),
             "en",
         ),
         Language("hindi", "Hindi", ("indic-hi", "flex"), "hi"),

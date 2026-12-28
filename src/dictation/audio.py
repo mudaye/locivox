@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 import wave
 from pathlib import Path
 from typing import List, Optional
@@ -15,6 +16,7 @@ FRAME = RATE * 30 // 1000  # 30 ms
 MIN_SEGMENT = 8.0  # do not cut shorter than this: short pieces cost more overall
 MAX_SEGMENT = 25.0  # models take at most 30 seconds
 PAUSE = 0.5
+TAIL = 0.2  # people let go of the key while finishing their last word
 
 
 def loudness(audio: np.ndarray) -> np.ndarray:
@@ -24,8 +26,8 @@ def loudness(audio: np.ndarray) -> np.ndarray:
     return np.sqrt(np.mean(frames * frames, axis=1)) if len(frames) else np.zeros(0)
 
 
-def _quiet_level(levels: np.ndarray) -> float:
-    return max(0.004, 2.5 * float(np.percentile(levels, 10)))
+def _quiet_level(levels: np.ndarray, ratio: float = 2.5) -> float:
+    return max(0.004, ratio * float(np.percentile(levels, 10)))
 
 
 def has_speech(audio: np.ndarray) -> bool:
@@ -34,7 +36,11 @@ def has_speech(audio: np.ndarray) -> bool:
     those, so they must never reach it.
     """
     levels = loudness(audio)
-    return len(levels) > 0 and int(np.sum(levels > _quiet_level(levels))) >= 4
+    if not len(levels):
+        return False
+    # A single word can fill the whole recording, with hardly any quiet to compare it to.
+    ratio = 1.6 if len(audio) < 2 * RATE else 2.5
+    return int(np.sum(levels > _quiet_level(levels, ratio))) >= 4
 
 
 def cut_point(audio: np.ndarray) -> Optional[int]:
@@ -117,7 +123,7 @@ class Microphone:
             self._open(sd, device, native, lambda block: on_audio(resampler(block)))
 
     def _open(self, sd, device, rate, deliver) -> None:
-        def callback(block, frames, time, status):
+        def callback(block, frames, when, status):
             deliver(block[:, 0].copy())
 
         stream = sd.InputStream(
@@ -134,6 +140,11 @@ class Microphone:
             stream.close()
             raise
         self._stream = stream
+
+    def finish(self) -> None:
+        """Stop, but not before the last word, which is still on its way from the hardware."""
+        time.sleep(TAIL)
+        self.stop()
 
     def stop(self) -> None:
         stream, self._stream = self._stream, None

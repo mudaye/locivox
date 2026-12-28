@@ -122,3 +122,8 @@ def test_looping():
     assert is_looping("so " * 4)
     assert not is_looping("no no no that is fine")
     assert not is_looping("I went home and then I went out and then I slept")
+
+
+def test_single_word_that_fills_the_recording_is_speech():
+    word = speech(0.5) * np.linspace(0.45, 1, RATE // 2, dtype=np.float32)
+    assert has_speech(word)

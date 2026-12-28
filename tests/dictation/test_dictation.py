@@ -42,6 +42,8 @@ class FakeMicrophone:
     def stop(self):
         pass
 
+    finish = stop
+
 
 class World:
     """Everything around the dictation engine, faked."""
@@ -107,7 +109,7 @@ def world(tmp_path):
 
 def test_speech_is_cleaned_corrected_and_pasted(world):
     world.vocabulary.add("samir", "Sameer")
-    world.says["whisper-base"] = "Um, ask samir."
+    world.says["parakeet-small"] = "Um, ask samir."
     world.dictate(speech(3))
     assert world.pasted == ["Ask Sameer."]
     assert world.states[-1] == "ready"
@@ -164,11 +166,11 @@ def test_broken_model_falls_back(world):
     world.broken.add("parakeet")
     world.dictate(speech(2))
     assert world.pasted == ["hello there"]
-    assert world.ladder.current("english").id == "whisper-base"
+    assert world.ladder.current("english").id == "parakeet-small"
 
 
 def test_no_working_model_is_reported(world):
-    world.store.missing.add("whisper-base")
+    world.store.missing.add("parakeet-small")
     world.dictate(speech(2))
     assert world.pasted == [] and "could not be loaded" in world.messages[-1]
     assert world.states[-1] == "error"
@@ -179,8 +181,8 @@ def test_slow_model_steps_down_in_daily_use(world):
     world.cost["parakeet"] = 3.0
     for _ in range(6):
         world.dictate(speech(4))
-    assert world.ladder.current("english").id == "whisper-base"
-    assert world.calls[-1][0] == "whisper-base"
+    assert world.ladder.current("english").id == "parakeet-small"
+    assert world.calls[-1][0] == "parakeet-small"
     assert len(world.pasted) == 6
 
 
@@ -188,7 +190,7 @@ def test_switching_language_switches_model(world):
     world.dictate(speech(2), "english")
     world.dictate(speech(2), "marathi")
     assert [c[:2] for c in world.calls[1::2]] == [
-        ("whisper-base", "english"),
+        ("parakeet-small", "english"),
         ("indic-mr", "marathi"),
     ]
 
@@ -200,13 +202,13 @@ def record(world, count=4):
 
 def test_upgrade_when_fast_and_more_accurate(world):
     record(world)
-    world.says.update({"whisper-base": "please fall me", "parakeet": "please call me now"})
+    world.says.update({"parakeet-small": "please fall me", "parakeet": "please call me now"})
     assert world.tuner.run_once("english").id == "parakeet"
 
 
 def test_no_upgrade_when_less_accurate(world):
     record(world)
-    world.says.update({"whisper-base": "please call me now", "parakeet": "please fall"})
+    world.says.update({"parakeet-small": "please call me now", "parakeet": "please fall"})
     assert world.tuner.run_once("english") is None
     assert world.ladder.next_candidate("english").id == "whisper-turbo"
 
@@ -215,7 +217,7 @@ def test_no_upgrade_when_slow_and_gives_up_early(world):
     record(world, 12)
     world.cost["parakeet"] = 20.0
     assert world.tuner.run_once("english") is None
-    assert len(world.calls) == 2  # warm-up and one sample
+    assert len(world.calls) == 3  # warm-up, then one sample tried twice
 
 
 def test_recent_speech_is_enough_to_time_a_model(world):

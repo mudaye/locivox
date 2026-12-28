@@ -28,7 +28,7 @@ box = tk.Text(root)
 box.pack()
 root.attributes("-topmost", True)
 def report():
-    print(repr((root.focus_displayof() is not None, box.get("1.0", "end-1c"))), flush=True)
+    print(ascii((root.focus_displayof() is not None, box.get("1.0", "end-1c"))), flush=True)
     root.after(100, report)
 root.after(300, lambda: (root.focus_force(), box.focus_force()))
 report()
@@ -69,6 +69,8 @@ class Microphone:
 
     def stop(self):
         pass
+
+    finish = stop
 
 
 class Engine:
@@ -128,7 +130,7 @@ def dot_colour():
 
 
 @pytest.mark.parametrize("win_first", [False, True])
-def test_hold_speak_release_pastes(app, editor, win_first, capfd):
+def test_hold_speak_release_pastes(app, editor, win_first):
     from pynput.keyboard import Controller, Key
 
     keyboard = Controller()
@@ -137,8 +139,6 @@ def test_hold_speak_release_pastes(app, editor, win_first, capfd):
         keyboard.press(key)
     wait_until(lambda: app.state == "recording")
     time.sleep(0.5)
-    from PIL import ImageGrab
-    ImageGrab.grab().crop((250, 550, 774, 768)).save("pill.png")
     assert dot_colour() == "recording"
     for key in reversed(keys):
         keyboard.release(key)
@@ -151,6 +151,6 @@ def test_tap_explains_itself(app, editor, monkeypatch):
     monkeypatch.setattr(Microphone, "start", lambda self, on_audio: on_audio(speech(0.1)))
     said = []
     monkeypatch.setattr(app, "_say", lambda line, *rest: said.append(line))
-    app._start()
+    app.dictation.start(app.language)
     app.dictation.stop()
     assert any("too short" in line for line in said)

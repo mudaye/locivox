@@ -47,7 +47,7 @@ def test_catalogue_is_consistent():
 
 
 def test_starts_on_the_lightest_model(make):
-    assert make().current("english").id == "whisper-base"
+    assert make().current("english").id == "parakeet-small"
 
 
 def test_gpu_models_need_a_gpu(make):
@@ -58,7 +58,7 @@ def test_gpu_models_need_a_gpu(make):
 
 def test_small_memory_keeps_only_the_first_step(make):
     tiny = Hardware(2, 800, False)
-    assert [s.id for s in make(tiny).steps("english")] == ["whisper-base"]
+    assert [s.id for s in make(tiny).steps("english")] == ["parakeet-small"]
 
 
 def test_moves_up_when_fast(make):
@@ -71,7 +71,7 @@ def test_moves_up_when_fast(make):
 def test_fast_but_less_accurate_stays(make):
     steps = make()
     assert not steps.judge("english", MODELS["parakeet"], FAST, (0.10, 0.12))
-    assert steps.current("english").id == "whisper-base"
+    assert steps.current("english").id == "parakeet-small"
     # Having failed, the test moves on to the step after it.
     assert steps.next_candidate("english").id == "whisper-turbo"
 
@@ -117,13 +117,13 @@ def test_one_slow_answer_in_ten_is_allowed(make):
     steps = climb(make(), "english", "parakeet")
     for took in [1.0] * 9 + [5.0]:
         assert steps.record("english", 10, took) is None
-    assert steps.record("english", 10, 5.0).id == "whisper-base"
+    assert steps.record("english", 10, 5.0).id == "parakeet-small"
 
 
 def test_does_not_judge_too_early(make):
     steps = climb(make(), "english", "parakeet")
     results = [steps.record("english", 5, 9.0) for _ in range(5)]
-    assert results[:4] == [None] * 4 and results[4].id == "whisper-base"
+    assert results[:4] == [None] * 4 and results[4].id == "parakeet-small"
     assert steps.next_candidate("english").id == "whisper-turbo"
 
 
@@ -136,7 +136,7 @@ def test_stepping_down_skips_models_already_rejected(make):
     steps = make()
     steps.judge("english", MODELS["parakeet"], FAST, (0.1, 0.2))
     steps.judge("english", MODELS["whisper-turbo"], FAST, (0.1, 0.05))
-    assert steps.step_down("english").id == "whisper-base"
+    assert steps.step_down("english").id == "parakeet-small"
 
 
 def test_long_speech_gets_proportionally_longer():
@@ -152,14 +152,14 @@ def test_state_survives_a_restart(make):
 
 def test_new_hardware_or_limit_starts_again(make):
     climb(make(), "english", "parakeet")
-    assert make(limit=1.0).current("english").id == "whisper-base"
-    assert make(Hardware(8, 64000, False)).current("english").id == "whisper-base"
+    assert make(limit=1.0).current("english").id == "parakeet-small"
+    assert make(Hardware(8, 64000, False)).current("english").id == "parakeet-small"
 
 
 @pytest.mark.parametrize("content", ["", "{", "[]", "null", '{"hardware": 1}'])
 def test_damaged_state_is_ignored(make, tmp_path, content):
     (tmp_path / "ladder.json").write_text(content)
-    assert make().current("english").id == "whisper-base"
+    assert make().current("english").id == "parakeet-small"
 
 
 def test_unknown_model_in_state_is_ignored(make, tmp_path):
@@ -168,7 +168,7 @@ def test_unknown_model_in_state_is_ignored(make, tmp_path):
     state = json.loads(file.read_text())
     state["current"]["english"] = "gone"
     file.write_text(json.dumps(state))
-    assert make().current("english").id == "whisper-base"
+    assert make().current("english").id == "parakeet-small"
 
 
 def test_choosing_a_model_for_the_wrong_language(make):

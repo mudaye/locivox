@@ -49,12 +49,52 @@ def clean(text: str) -> str:
     return re.sub(r"\s+([,.!?;:।])(?=\s|$)", r"\1", " ".join(words))
 
 
+_LETTERS = {letter: letter + "i" for letter in "bcdgptvz"}  # as spoken: "see", "vee"
+
+
+def sound(text: str) -> str:
+    """
+    Roughly how something sounds, so that "Losi Box" and "low C-box" both match
+    "Locivox". Sounds that Indian English often merges, such as v and w, are one.
+    """
+    words = [_word_sound(_LETTERS.get(w, w)) for w in re.findall(r"[a-z]+", text.lower())]
+    return re.sub(r"(.)\1+", r"\1", "".join(words))
+
+
+def _word_sound(word: str) -> str:
+    for pattern, heard_as in (
+        (r"ph", "f"),
+        (r"([sckgtdbpj])h", r"\1"),
+        (r"c(?=[eiy])", "s"),
+        (r"ck|[cq]", "k"),
+        (r"x", "ks"),
+        (r"z", "s"),
+        (r"(?<=[^aeiou])e$", ""),  # silent, as in "Bangalore"
+        (r"ee|ea|ie|[ey]", "i"),
+        (r"ow|ou|oo|u", "o"),
+        (r"[vw]", "b"),
+    ):
+        word = re.sub(pattern, heard_as, word)
+    return word
+
+
+def is_name(text: str) -> bool:
+    """
+    Whether to match by sound. Only one capitalised, distinctive word qualifies:
+    teaching "ride" or "Right" must never touch the other.
+    """
+    return text.isascii() and text.isalpha() and text[0].isupper() and len(sound(text)) >= 6
+
+
 class Vocabulary:
     """
-    Exact replacements the person has asked for, stored in Locivox's usual
-    vocabulary format. Nothing is matched by similarity: a wrong guess in a
-    dictated message is worse than a missed correction.
+    Replacements the person has asked for, stored in Locivox's usual vocabulary
+    format. Words are matched exactly, because a wrong guess in a dictated message
+    is worse than a missed correction. Names, which are misheard differently each
+    time, are also matched by sound.
     """
+
+    BUILT_IN = ("Locivox",)
 
     def __init__(self, file: Path):
         self.file = Path(file)
@@ -68,6 +108,8 @@ class Vocabulary:
             tuple(wrong.lower().split()): right for wrong, right in manager.replacements.items()
         }
         self._longest = max((len(k) for k in self._replacements), default=0)
+        names = [*self.BUILT_IN, *manager.replacements.values()]
+        self._names = {sound(name): name for name in names if is_name(name)}
 
     def apply(self, text: str) -> str:
         # Compared word by word rather than with regex \b, which treats Devanagari
@@ -76,9 +118,11 @@ class Vocabulary:
         out: List[str] = []
         i = 0
         while i < len(words):
-            for size in range(min(self._longest, len(words) - i), 0, -1):
+            for size in range(min(max(self._longest, 4), len(words) - i), 0, -1):
                 span = words[i : i + size]
                 right = self._replacements.get(tuple(_bare(w) for w in span))
+                if right is None and size <= 4:
+                    right = self._names.get(sound(" ".join(span)))
                 # Do not match across a sentence break.
                 if right and all(w[-1] not in EDGE for w in span[:-1]):
                     before = span[0][: len(span[0]) - len(span[0].lstrip(EDGE))]

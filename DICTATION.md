@@ -37,10 +37,14 @@ If Locivox is installed as a package with `pip install "locivox[dictation]"`, us
 | macOS | Ctrl + Option |
 | Linux | Ctrl + Alt |
 
-- The tray icon is green when ready, red while recording and amber while transcribing.
+- A small bar at the bottom of the screen shows when Locivox is listening, with a moving sound
+  meter, then what it pasted or what went wrong. Start speaking when it says *Listening*.
+  On macOS, use the tray icon instead: green when ready, red while recording and amber while
+  transcribing.
 - Press Esc, or any other key, while holding to cancel.
 - Right-click the icon to change language, or to fix the last dictation. Tick a correction
-  there and Locivox always makes it from then on.
+  there and Locivox always makes it from then on. Teach it a name, such as "Srinivas", and it
+  also catches other spellings that sound the same. Ordinary words are only matched exactly.
 - **macOS** asks for the Microphone, Accessibility and Input Monitoring permissions.
 - **Linux on Wayland** hides hotkeys from apps. Bind a system shortcut to
   `python -m src.dictation toggle`, and install `wtype` for pasting.
@@ -51,7 +55,7 @@ Each language starts on its first model and moves right only when that is an imp
 
 | Language | Models, lightest first |
 | --- | --- |
-| Indian English | Whisper base, Parakeet, Whisper turbo, Whisper turbo on an NVIDIA GPU |
+| Indian English | Parakeet small, Parakeet, Whisper turbo, Whisper turbo on an NVIDIA GPU |
 | Hindi | IndicConformer Hindi, Flex |
 | Marathi | IndicConformer Marathi, Flex |
 | Hinglish | Hinglish Swift, Hinglish Apex, Flex |
@@ -67,14 +71,17 @@ processor was a server's, so your timings will differ; Locivox measures your com
 
 | Speech | Model | Words wrong | Time per 10 s of speech |
 | --- | --- | --- | --- |
-| Indian English, read sentences | Whisper base | 20% | 1.0 s |
+| Indian English, read sentences | Parakeet small | 9% | 0.3 s |
 | Indian English, read sentences | Parakeet | 6% | 1.1 s |
-| Indian English, technical lectures | Whisper base | 37% | 1.2 s |
+| Indian English, technical lectures | Parakeet small | 33% | 0.3 s |
 | Indian English, technical lectures | Parakeet | 28% | 1.1 s |
 | Hindi | IndicConformer Hindi | 15% | 0.7 s |
 | Marathi | IndicConformer Marathi | 20% | 0.7 s |
 | Hinglish | Hinglish Swift | not comparable | 1.7 s |
 | Hinglish | Hinglish Apex | not comparable | 5.3 s, over the limit |
+
+For comparison, Whisper base got 20% and 37% of the English words wrong, in 1.0 to 1.2 s.
+Older processors, without the AVX-512 or VNNI instructions, take longer than this table.
 
 The English rows use 60 recordings each and the others 15 to 25. Spelling differences count as
 mistakes. Hinglish has no figure because the reference texts are in Devanagari and the models
@@ -97,7 +104,7 @@ python -m src.dictation status            # what is in use, and what is next
 python -m src.dictation test hindi        # test now instead of waiting
 python -m src.dictation install hinglish-apex
 python -m src.dictation use english parakeet
-python -m src.dictation transcribe clip.wav --model whisper-base
+python -m src.dictation transcribe clip.wav --model parakeet
 ```
 
 ### Adding Flex for Hinglish and Minglish

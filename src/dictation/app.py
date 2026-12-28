@@ -152,7 +152,7 @@ class App:
         self.dictation.start(self.language)
 
     def toggle(self) -> None:
-        if self.state == "recording":
+        if self.dictation.recording:
             self.dictation.stop()
         else:
             self.dictation.start(self.language)

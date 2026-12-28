@@ -28,6 +28,7 @@ MAX_SLOW = 1  # "9 of 10 within the limit"
 MIN_SAMPLES = 5  # do not judge a model on fewer dictations than this
 HEADROOM = 0.85  # a new model must beat the limit clearly, or it would bounce back
 MIN_CLIPS = 3
+TEST_VERSION = 2  # raise when models are tested differently, to test them all again
 
 Timing = Tuple[float, float]  # (seconds of audio, seconds to text)
 
@@ -39,6 +40,13 @@ def time_limit(audio_seconds: float, limit: float) -> float:
 
 def slow_count(timings: Sequence[Timing], limit: float) -> int:
     return sum(1 for audio, took in timings if took > time_limit(audio, limit))
+
+
+def describe(timings: Sequence[Timing]) -> str:
+    if not timings:
+        return "no timings"
+    worst = max(took / max(1.0, audio / 10) for audio, took in timings)
+    return f"up to {worst:.1f} s for a 10 s sentence"
 
 
 class Ladder:
@@ -66,12 +74,13 @@ class Ladder:
         fresh = {
             "hardware": self.hardware.signature,
             "limit": self.limit,
+            "test": TEST_VERSION,
             "current": {},
             "rejected": {},
         }
         try:
             state = json.loads(self.file.read_text(encoding="utf-8"))
-            same = all(state[k] == fresh[k] for k in ("hardware", "limit"))
+            same = all(state[k] == fresh[k] for k in ("hardware", "limit", "test"))
             usable = isinstance(state["current"], dict) and isinstance(state["rejected"], dict)
         except (OSError, ValueError, KeyError, TypeError):
             return fresh
@@ -145,15 +154,16 @@ class Ladder:
         fast = bool(timings) and slow_count(timings, self.limit * HEADROOM) * 10 <= len(timings)
         better = errors is None or errors[1] < errors[0]
         if fast and better:
-            logger.info("%s: moving up to %s", language, candidate.name)
+            logger.info(
+                "%s: moving up to %s (%s)", language, candidate.name, describe(timings)
+            )
             self._set(language, candidate)
             return True
-        logger.info(
-            "%s: not using %s (%s)",
-            language,
-            candidate.name,
-            "too slow" if not fast else "not more accurate",
-        )
+        if not fast:
+            reason = f"too slow: {describe(timings)}, with a limit of {self.limit * HEADROOM:.1f} s"
+        else:
+            reason = f"not more accurate: {errors[1]:.0%} of words wrong, now {errors[0]:.0%}"
+        logger.info("%s: not using %s (%s)", language, candidate.name, reason)
         self.reject(language, candidate)
         return False
 

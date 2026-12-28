@@ -12,7 +12,7 @@ from src.dictation import engines
 from src.dictation.audio import RATE
 from src.dictation.catalog import LANGUAGES, ModelSpec
 from src.dictation.clips import Clip, ClipStore, realistic
-from src.dictation.ladder import MIN_CLIPS, Ladder, Timing, slow_count
+from src.dictation.ladder import HEADROOM, MIN_CLIPS, Ladder, Timing, slow_count
 from src.dictation.store import ModelStore, ModelUnavailable
 from src.dictation.text import word_errors
 
@@ -92,7 +92,13 @@ class Tuner:
         self._transcribe(engine, language, speech[0][: 2 * RATE])  # first run is always slow
         timings = []
         for audio in speech:
-            timings.append((len(audio) / RATE, self._transcribe(engine, language, audio)[1]))
+            seconds = len(audio) / RATE
+            took = self._transcribe(engine, language, audio)[1]
+            if slow_count([(seconds, took)], self.ladder.limit * HEADROOM):
+                # Other programs, such as a virus scan of the new download, can only
+                # make a model look slower. The better of two runs is the fair one.
+                took = min(took, self._transcribe(engine, language, audio)[1])
+            timings.append((seconds, took))
             if slow_count(timings, self.ladder.limit):
                 break  # already failed; do not keep a weak laptop busy
         return timings

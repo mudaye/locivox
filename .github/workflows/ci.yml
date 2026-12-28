@@ -83,13 +83,6 @@ jobs:
         python -c "import pystray, pynput.keyboard; from src.dictation import app, engines, keyboard, settings; keyboard.Hotkey(settings.Settings().hotkey, 'hold', None, None, None)"
         python -m src.dictation status
 
-    - name: TEMP pill picture
-      if: runner.os == 'Windows'
-      run: |
-        pip install pytest
-        pytest tests/dictation/test_screen.py -v -x --no-cov
-        python -c "import base64;print('PNG'+base64.b64encode(open('pill.png','rb').read()).decode())"
-
     - name: Config validation
       run: |
         python -c "from src.utils import load_config; config = load_config('config.yaml'); print('Config valid')"
