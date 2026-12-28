@@ -60,3 +60,32 @@ def test_says_what_to_do_when_there_is_no_python(computer):
     assert code == 1
     assert "https://www.python.org/downloads/windows/" in output
     assert "No Installed Pythons Found" not in output
+
+
+def test_updater_survives_replacing_itself_and_then_starts(tmp_path):
+    (tmp_path / "update-dictation.bat").write_bytes(
+        (LAUNCHER.parent / "update-dictation.bat").read_bytes()
+    )
+    (tmp_path / "start-dictation.bat").write_text("@echo off\necho STARTED\n")
+    subprocess.run(
+        [sys.executable, "-m", "venv", "--without-pip", str(tmp_path / "venv-dictation")],
+        check=True,
+    )
+    (tmp_path / "venv-dictation" / "ready.txt").write_text("ok")
+    package = tmp_path / "src" / "dictation"
+    package.mkdir(parents=True)
+    (package / "__main__.py").write_text(
+        "import sys\n"
+        "print('UPDATED', sys.argv[1:])\n"
+        "open('update-dictation.bat', 'w').write('echo BROKEN\\n' * 200)\n"
+    )
+    result = subprocess.run(
+        [os.environ["ComSpec"], "/c", str(tmp_path / "update-dictation.bat")],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        stdin=subprocess.DEVNULL,
+    )
+    assert result.stdout.split("\n")[0] == "UPDATED ['update']", result.stdout + result.stderr
+    assert result.stdout.strip().endswith("STARTED")
+    assert "BROKEN" not in result.stdout
