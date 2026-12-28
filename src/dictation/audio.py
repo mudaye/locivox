@@ -19,6 +19,8 @@ FRAME = RATE * 30 // 1000  # 30 ms
 MIN_SEGMENT = 8.0  # do not cut shorter than this: short pieces cost more overall
 MAX_SEGMENT = 25.0  # models take at most 30 seconds
 PAUSE = 0.5
+QUEUE = 0.5  # seconds of sound the system holds for us while the processor is busy
+CATCH_UP = 1.0  # most to wait for sound still in the queue
 TAIL = 0.15  # people let go of the key while finishing their last word
 REOPEN_AFTER = 60.0  # look for a newly connected microphone this often, between dictations
 
@@ -30,21 +32,22 @@ def loudness(audio: np.ndarray) -> np.ndarray:
     return np.sqrt(np.mean(frames * frames, axis=1)) if len(frames) else np.zeros(0)
 
 
-def _quiet_level(levels: np.ndarray, ratio: float = 2.5) -> float:
-    return max(0.004, ratio * float(np.percentile(levels, 10)))
+def _quiet_level(levels: np.ndarray, ratio: float = 2.5, least: float = 0.004) -> float:
+    return max(least, ratio * float(np.percentile(levels, 10)))
 
 
-def has_speech(audio: np.ndarray) -> bool:
+def has_speech(audio: np.ndarray, soft: bool = False) -> bool:
     """
-    False for silence and steady background noise. Whisper invents words for
-    those, so they must never reach it.
+    False for silence and steady background noise. Models invent words for those,
+    so they must never reach one. `soft` also accepts speech close to the noise.
     """
     levels = loudness(audio)
     if not len(levels):
         return False
     # A single word can fill the whole recording, with hardly any quiet to compare it to.
-    ratio = 1.6 if len(audio) < 2 * RATE else 2.5
-    return int(np.sum(levels > _quiet_level(levels, ratio))) >= 4
+    ratio = 1.6 if soft or len(audio) < 2 * RATE else 2.5
+    level = _quiet_level(levels, ratio, 0.001 if soft else 0.004)
+    return int(np.sum(levels > level)) >= 4
 
 
 def cut_point(audio: np.ndarray) -> Optional[int]:
@@ -55,7 +58,9 @@ def cut_point(audio: np.ndarray) -> Optional[int]:
     levels = loudness(audio)
     tail = int(PAUSE * RATE / FRAME)
     if np.all(levels[-tail:] < _quiet_level(levels)):
-        return len(audio)
+        # Cut in the middle of the pause. At its end, a soft first sound of the next
+        # word would be split off, and models then tend to leave the word out.
+        return len(audio) - tail // 2 * FRAME
     if seconds < MAX_SEGMENT:
         return None
     # No pause at all: cut at the quietest moment of the last five seconds.
@@ -119,6 +124,8 @@ class Microphone:
         self.name = name
         self._stream = None
         self._opened_at = 0.0
+        self._first_at = 0.0  # when the first block of this recording arrived
+        self._seconds = 0.0  # received since then
         self._on_audio = None
         self._resampler: Optional[Resampler] = None
 
@@ -149,14 +156,22 @@ class Microphone:
         self._begin()
 
     def _begin(self) -> None:
+        self._first_at = self._seconds = 0.0
         if self._resampler is not None:
             self._resampler.reset()
         self._stream.start()
 
     def finish(self) -> None:
         """Stop, but not before the last word, which is still on its way from the hardware."""
-        if self._stream is not None:
-            time.sleep(TAIL + min(0.3, self._stream.latency))
+        if self._stream is not None and self._first_at:
+            # Count what has arrived instead of waiting a fixed time: on a busy
+            # computer the sound can be well behind.
+            wanted = time.monotonic() + TAIL - self._first_at
+            give_up = time.monotonic() + TAIL + CATCH_UP
+            while self._seconds < wanted and time.monotonic() < give_up:
+                time.sleep(0.01)
+            if self._seconds < wanted - 0.2:
+                logger.warning("%.1f s of sound was lost", wanted - self._seconds)
         self.stop()
 
     def stop(self) -> None:
@@ -183,6 +198,12 @@ class Microphone:
 
     def _new_stream(self, sd, device, rate: int):
         def callback(block, frames, when, status):
+            if status and status.input_overflow:
+                logger.warning("The computer was too busy, and some sound was lost")
+            if self._first_at:
+                self._seconds += len(block) / rate
+            else:
+                self._first_at = time.monotonic()
             audio = block[:, 0].copy()
             self._on_audio(self._resampler(audio) if self._resampler else audio)
 
@@ -192,6 +213,7 @@ class Microphone:
             dtype="float32",
             device=device,
             blocksize=rate // 20,
+            latency=QUEUE,
             callback=callback,
         )
 

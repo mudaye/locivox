@@ -114,19 +114,17 @@ def wait_until(condition, timeout=15):
         time.sleep(0.05)
 
 
-def dot_colour():
-    """The colour of the status pill's dot, if the pill is on screen."""
+def on_screen(state):
+    """Whether the status pill's dot for this state can be seen."""
     from PIL import ImageGrab
 
     screen = ImageGrab.grab().convert("RGB")
     width, height = screen.size
     bottom = screen.crop((0, height - 200, width, height))
-    colours = {c for _, c in bottom.getcolors(maxcolors=1 << 24)}
-    for state, wanted in app_module.COLOURS.items():
-        rgb = tuple(int(wanted[i : i + 2], 16) for i in (1, 3, 5))
-        if any(max(abs(a - b) for a, b in zip(rgb, c)) <= 14 for c in colours):
-            return state
-    return None
+    wanted = app_module.COLOURS[state]
+    rgb = tuple(int(wanted[i : i + 2], 16) for i in (1, 3, 5))
+    colours = (c for _, c in bottom.getcolors(maxcolors=1 << 24))
+    return any(max(abs(a - b) for a, b in zip(rgb, c)) <= 14 for c in colours)
 
 
 @pytest.mark.parametrize("win_first", [False, True])
@@ -135,11 +133,12 @@ def test_hold_speak_release_pastes(app, editor, win_first):
 
     keyboard = Controller()
     keys = [Key.cmd, Key.ctrl] if win_first else [Key.ctrl, Key.cmd]
+    assert not on_screen("recording")
     for key in keys:
         keyboard.press(key)
     wait_until(lambda: app.state == "recording")
     time.sleep(0.5)
-    assert dot_colour() == "recording"
+    assert on_screen("recording")
     for key in reversed(keys):
         keyboard.release(key)
     # The editor still has the focus: neither the pill nor the Start menu took it.

@@ -46,6 +46,8 @@ class _Take:
         self.language = language
         self.segmenter = Segmenter()
         self.audio: List[np.ndarray] = []
+        self.unread: List[np.ndarray] = []  # quiet parts, before any speech was found
+        self.heard = False
         self.texts: List[str] = []
         self.released_at = 0.0
         self.live = False  # sound has started to arrive
@@ -243,10 +245,19 @@ class Dictation:
         self._engine, self._engine_id = engine, spec.id
 
     def _segment(self, take: _Take, audio: np.ndarray) -> None:
-        if take.cancelled or not has_speech(audio):
+        if take.cancelled or not len(audio):
+            return
+        take.unread.append(audio)
+        take.heard = take.heard or has_speech(audio)
+        if not take.heard:
             return
         engine = self._engine_for(take.language)
-        take.texts.append(engine.transcribe(audio, LANGUAGES[take.language]))
+        for part in take.unread:
+            # Now that there is speech, a softer part of it counts too. True silence
+            # is still skipped, because models invent words for it.
+            if has_speech(part, soft=True):
+                take.texts.append(engine.transcribe(part, LANGUAGES[take.language]))
+        take.unread = []
 
     def _finish(self, take: _Take) -> None:
         self._segment(take, take.segmenter.finish())

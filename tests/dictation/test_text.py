@@ -84,3 +84,8 @@ def test_common_words_are_never_matched_by_sound(tmp_path):
     v.add("rider", "ride carefully")
     text = "ride on the right box, the box office, or lose a box"
     assert v.apply(text) == text
+
+
+def test_impossible_devanagari_is_repaired():
+    assert clean("आाना") == "आना" and clean("अाना") == "आना"
+    assert clean("मैं और मेरी तन्हाई को कौआ अॅप") == "मैं और मेरी तन्हाई को कौआ अॅप"

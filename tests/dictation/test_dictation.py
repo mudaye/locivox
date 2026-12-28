@@ -266,3 +266,13 @@ def test_silent_microphone_is_still_shown_as_recording_in_the_end(world):
     world.time += 4
     world.microphone.say(np.zeros(RATE, np.float32))
     assert world.states[-1] == "recording"
+
+
+def test_quiet_end_of_a_long_dictation_is_kept(world):
+    world.dictate(np.concatenate([speech(9), noise(1), 0.03 * speech(1.5)]))
+    assert len(world.calls[1:]) == 2
+
+
+def test_silent_end_of_a_long_dictation_is_skipped(world):
+    world.dictate(np.concatenate([speech(9), noise(3)]))
+    assert len(world.calls[1:]) == 1

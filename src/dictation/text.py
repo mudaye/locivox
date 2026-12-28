@@ -28,7 +28,19 @@ def _bare(word: str) -> str:
     return word.strip(EDGE).lower()
 
 
+# All but the two used for English vowels: Marathi writes them after a full vowel, as in "अॅप".
+_VOWEL_SIGNS = "[\u093e-\u0944\u0946-\u0948\u094a-\u094c]"
+
+
+def _repair_devanagari(text: str) -> str:
+    """Two vowels on one letter, as in "आाना", are never valid. Keep the first."""
+    text = text.replace("अा", "आ")
+    text = re.sub(f"([अ-औ]){_VOWEL_SIGNS}+", r"\1", text)
+    return re.sub(f"({_VOWEL_SIGNS}){_VOWEL_SIGNS}+", r"\1", text)
+
+
 def clean(text: str) -> str:
+    text = _repair_devanagari(text)
     words: List[str] = []
     capitalise = False
     for word in text.split():

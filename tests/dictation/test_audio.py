@@ -46,7 +46,7 @@ def test_cuts_at_a_pause_only_after_enough_speech():
     assert cut_point(np.concatenate([speech(3), noise(1)])) is None
     assert cut_point(speech(12)) is None
     done = np.concatenate([speech(9), noise(1)])
-    assert cut_point(done) == len(done)
+    assert 9 * RATE < cut_point(done) < len(done)  # inside the pause
 
 
 def test_speech_without_a_pause_is_cut_before_the_model_limit():
@@ -145,7 +145,8 @@ class FakeStream:
             self.sound_card.unplugged = False
             raise self.sound_card.PortAudioError
         self.sound_card.log.append("start")
-        self.callback(np.ones((self.rate // 20, 1), np.float32), 0, None, None)
+        for _ in range(8):
+            self.callback(np.ones((self.rate // 20, 1), np.float32), 0, None, None)
 
     def stop(self):
         self.sound_card.log.append("stop")
@@ -196,7 +197,7 @@ def test_microphone_is_opened_ahead_and_reused(sound_card):
         microphone.finish()
         microphone.prepare()
     assert sound_card.log == ["open", "start", "stop", "start", "stop"]
-    assert [len(h) for h in heard] == [800, 800]
+    assert [len(h) for h in heard] == [800] * 16
 
 
 def test_microphone_works_without_preparing_and_after_being_unplugged(sound_card):
@@ -206,7 +207,7 @@ def test_microphone_works_without_preparing_and_after_being_unplugged(sound_card
     sound_card.unplugged = True
     microphone.start(heard.append)
     assert sound_card.log == ["open", "start", "stop", "close", "open", "start"]
-    assert len(heard) == 2
+    assert len(heard) == 16
 
 
 def test_microphone_that_refuses_16_khz_is_resampled(sound_card):
