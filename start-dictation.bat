@@ -16,7 +16,9 @@ venv-dictation\Scripts\python -m src.dictation setup || goto failed
 echo ok> venv-dictation\ready.txt
 
 :start
+set LOCIVOX_CAN_RESTART=1
 venv-dictation\Scripts\python -m src.dictation
+if %errorlevel%==75 goto start
 if errorlevel 1 goto failed
 exit /b 0
 

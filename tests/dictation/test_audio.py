@@ -146,6 +146,9 @@ class FakeStream:
             self.sound_card.unplugged = False
             raise self.sound_card.PortAudioError
         self.sound_card.log.append("start")
+        if self.sound_card.silent:
+            self.sound_card.silent -= 1
+            return
         for _ in range(8):
             self.callback(np.ones((self.rate // 20, 1), np.float32), 0, None, None)
 
@@ -163,6 +166,7 @@ class SoundCard:
 
     def __init__(self):
         self.log, self.unplugged, self.rates = [], False, (16000, 48000)
+        self.silent = 0  # how many times it will start without sending anything
 
     def _terminate(self):
         pass
@@ -246,3 +250,16 @@ def test_microphone_that_stays_on_keeps_what_came_before_the_key(sound_card, mon
     microphone.stop()
     microphone.set_stay_on(False)
     assert sound_card.log[-2:] == ["close", "open"]  # open, but not listening
+
+
+def test_microphone_that_goes_silent_is_opened_again(sound_card, monkeypatch):
+    monkeypatch.setattr("src.dictation.audio.CONNECTING", 0.05)
+    microphone, heard = Microphone(), []
+    microphone.prepare()
+    sound_card.silent = 1
+    microphone.start(heard.append)
+    assert sound_card.log == ["open", "start", "close", "open", "start"] and heard
+    microphone.stop()
+    sound_card.silent = 2
+    with pytest.raises(RuntimeError, match="not sending any sound"):
+        microphone.start(heard.append)

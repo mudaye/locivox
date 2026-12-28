@@ -89,3 +89,29 @@ def test_updater_survives_replacing_itself_and_then_starts(tmp_path):
     assert result.stdout.split("\n")[0] == "UPDATED ['update']", result.stdout + result.stderr
     assert result.stdout.strip().endswith("STARTED")
     assert "BROKEN" not in result.stdout
+
+
+def test_launcher_starts_locivox_again_when_it_asks_for_it(tmp_path):
+    (tmp_path / "start-dictation.bat").write_bytes(LAUNCHER.read_bytes())
+    subprocess.run(
+        [sys.executable, "-m", "venv", "--without-pip", str(tmp_path / "venv-dictation")],
+        check=True,
+    )
+    (tmp_path / "venv-dictation" / "ready.txt").write_text("ok")
+    package = tmp_path / "src" / "dictation"
+    package.mkdir(parents=True)
+    (package / "__main__.py").write_text(
+        "import os, sys\n"
+        "first = not os.path.exists('ran')\n"
+        "open('ran', 'w').close()\n"
+        "print('STARTED', flush=True)\n"
+        "sys.exit(75 if first and os.environ['LOCIVOX_CAN_RESTART'] else 0)\n"
+    )
+    result = subprocess.run(
+        [os.environ["ComSpec"], "/c", str(tmp_path / "start-dictation.bat")],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        stdin=subprocess.DEVNULL,
+    )
+    assert (result.returncode, result.stdout.split()) == (0, ["STARTED", "STARTED"])

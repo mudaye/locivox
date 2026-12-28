@@ -11,12 +11,13 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from typing import Callable, Optional
 
 import psutil
 
 from src.dictation import hardware, settings as paths
-from src.dictation.audio import Microphone
+from src.dictation.audio import Microphone, save_wav
 from src.dictation.catalog import LANGUAGES, SPOKEN, ModelSpec, resolve
 from src.dictation.clips import ClipStore
 from src.dictation.dictation import Dictation
@@ -33,6 +34,8 @@ logger = logging.getLogger("locivox.dictation.app")
 
 IDLE = 90  # seconds without dictation before testing a new model
 CHECK_EVERY = 30
+STUCK_AFTER = 15.0  # seconds; nothing the hotkey starts should take this long
+RESTART = 75  # exit code that asks start-dictation.bat to start Locivox again
 COLOURS = {
     "ready": "#2f7d5b",
     "opening": "#c98a00",
@@ -132,10 +135,29 @@ class App:
         """
         while True:
             action = self._controls.get()
+            watchdog = threading.Timer(STUCK_AFTER, self._restart)
+            watchdog.daemon = True
+            watchdog.start()
             try:
                 action()
             except Exception:
                 logger.exception("A hotkey action failed")
+            finally:
+                watchdog.cancel()
+
+    def _restart(self) -> None:
+        """
+        The audio system can hang for good when a microphone is changed or removed.
+        Nothing in this process can undo that, so a new process has to take over.
+        """
+        logger.error("The microphone is stuck")
+        if not os.environ.get("LOCIVOX_CAN_RESTART"):
+            self._notify("The microphone is stuck. Please quit Locivox and start it again.")
+            return
+        self._say("The microphone is stuck. Restarting Locivox...", COLOURS["error"])
+        self._closing.wait(2)  # long enough to read
+        paths.pid_file().unlink(missing_ok=True)
+        os._exit(RESTART)
 
     def _listen(self) -> None:
         if hasattr(signal, "SIGUSR2"):
@@ -249,6 +271,11 @@ class App:
         )
         yield menu.SEPARATOR
         yield item("Fix the last dictation...", self._fix, enabled=self.dictation.last is not None)
+        yield item(
+            "Save and play the last recording",
+            self._save_recording,
+            enabled=self.dictation.last_audio is not None,
+        )
         for spec in self.ladder.needs_install(self.language):
             yield item(f"How to add {spec.name}", self._explain(spec))
         yield item("Quit", lambda: self.icon.stop())
@@ -361,6 +388,15 @@ class App:
 
     def _fix(self) -> None:
         threading.Thread(target=self._fix_last, name="fix", daemon=True).start()
+
+    def _save_recording(self) -> None:
+        """If a missing word can be heard in it, the model lost it; if not, the microphone did."""
+        file = paths.data_dir() / "recordings" / f"{time.strftime('%Y-%m-%d %H.%M.%S')}.wav"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        save_wav(file, self.dictation.last_audio)
+        self._notify(f"Saved to {file}")
+        if sys.platform == "win32":
+            os.startfile(file)
 
     def _fix_last(self) -> None:
         last = self.dictation.last

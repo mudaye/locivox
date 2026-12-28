@@ -93,6 +93,7 @@ class Dictation:
         self.on_level = on_level
         self.on_download = on_download
         self.last: Optional[Result] = None
+        self.last_audio: Optional[np.ndarray] = None  # also when nothing was understood
         # Recent speech for timing new models. Only ever held in memory.
         self.recent: Dict[str, Deque[np.ndarray]] = {}
         self.last_used = clock()
@@ -266,6 +267,7 @@ class Dictation:
         take.unread = []
 
     def _finish(self, take: _Take) -> None:
+        self.last_audio = np.concatenate(take.audio)
         self._segment(take, take.segmenter.finish())
         logger.info("Volume at the start, every 0.2 s: %s dB", opening_volume(take.audio))
         text = self.vocabulary.apply(clean(" ".join(t for t in take.texts if t)))
@@ -275,7 +277,7 @@ class Dictation:
             return
         pasted = self.deliver(text)
         took = self.clock() - take.released_at
-        audio = np.concatenate(take.audio)
+        audio = self.last_audio
         self.last = Result(take.language, text, audio, took, pasted)
         self.last_used = self.clock()
         self.recent.setdefault(take.language, deque(maxlen=8)).append(audio[: 25 * RATE])

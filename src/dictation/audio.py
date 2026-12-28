@@ -25,7 +25,7 @@ BEFORE_BLOCKS = 10  # of 50 ms each
 CONNECTING = 3.0  # seconds a microphone may take before its first sound
 SWITCH_OFF_AFTER = 300.0  # seconds without dictation before a microphone kept on goes off
 CATCH_UP = 1.0  # most to wait for sound still in the queue
-TAIL = 0.15  # people let go of the key while finishing their last word
+TAIL = 0.25  # people let go of the key while finishing their last word
 REOPEN_AFTER = 60.0  # look for a newly connected microphone this often, between dictations
 
 
@@ -184,12 +184,34 @@ class Microphone:
         self._on_audio = on_audio
         if self._stream is not None:
             try:
-                self._begin()
+                self._begin_or_reconnect()
                 return
             except sd.PortAudioError:
                 self._opened_at = 0.0  # unplugged, or lost while the computer slept
         self.prepare()
+        self._begin_or_reconnect()
+
+    def _begin_or_reconnect(self) -> None:
+        """
+        Changing a microphone's settings can leave it open but silent for good.
+        Opening it afresh brings it back.
+        """
         self._begin()
+        if self._sound_arrives():
+            return
+        logger.warning("The microphone sent nothing, so it is opened again")
+        self._opened_at = 0.0
+        self.prepare()
+        self._begin()
+        if not self._sound_arrives():
+            self._opened_at = 0.0
+            raise RuntimeError("it is not sending any sound")
+
+    def _sound_arrives(self) -> bool:
+        give_up = time.monotonic() + CONNECTING
+        while not self._first_at and time.monotonic() < give_up:
+            time.sleep(0.01)
+        return bool(self._first_at)
 
     def _start_from_before(self, on_audio) -> None:
         with self._lock:
@@ -222,6 +244,7 @@ class Microphone:
                 time.sleep(0.01)
             if self._seconds < wanted - 0.2:
                 logger.warning("%.1f s of sound was lost", wanted - self._seconds)
+                self._opened_at = 0.0  # it may have stopped working: open it afresh
         self.stop()
 
     def stop(self) -> None:
