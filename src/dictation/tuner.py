@@ -13,6 +13,7 @@ from src.dictation.audio import RATE
 from src.dictation.catalog import LANGUAGES, ModelSpec
 from src.dictation.clips import Clip, ClipStore, realistic
 from src.dictation.ladder import HEADROOM, MIN_CLIPS, Ladder, Timing, slow_count
+from src.dictation.latin import tidy
 from src.dictation.store import ModelStore, ModelUnavailable
 from src.dictation.text import word_errors
 
@@ -107,7 +108,7 @@ class Tuner:
         wrong = total = 0
         for clip in clips:
             heard, _ = self._transcribe(engine, language, clip.audio)
-            errors, words = word_errors(clip.text, heard)
+            errors, words = word_errors(clip.text, tidy(heard, LANGUAGES[language]))
             wrong, total = wrong + errors, total + words
         return wrong / max(1, total)
 

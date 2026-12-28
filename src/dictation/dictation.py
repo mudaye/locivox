@@ -20,8 +20,9 @@ from src.dictation import engines
 from src.dictation.audio import CONNECTING, RATE, Segmenter, has_speech, level_out, loudness
 from src.dictation.catalog import LANGUAGES, ModelSpec
 from src.dictation.ladder import Ladder
+from src.dictation.latin import tidy
 from src.dictation.store import ModelStore
-from src.dictation.text import Vocabulary, clean
+from src.dictation.text import Vocabulary
 
 logger = logging.getLogger("locivox.dictation")
 
@@ -249,6 +250,7 @@ class Dictation:
             self.ladder.hardware,
         )
         engine.transcribe(np.zeros(RATE, np.float32), LANGUAGES[language])  # first run is slow
+        tidy("नमस्ते", LANGUAGES[language])  # so is this, which reads the word lists
         self._engine, self._engine_id = engine, spec.id
 
     def _segment(self, take: _Take, audio: np.ndarray) -> None:
@@ -273,7 +275,8 @@ class Dictation:
         self.last_audio = np.concatenate(take.audio)
         self._segment(take, take.segmenter.finish())
         logger.info("Volume at the start, every 0.2 s: %s dB", opening_volume(take.audio))
-        text = self.vocabulary.apply(clean(" ".join(t for t in take.texts if t)))
+        text = tidy(" ".join(t for t in take.texts if t), LANGUAGES[take.language])
+        text = self.vocabulary.apply(text)
         if not text:
             self.on_state("ready")
             self.notify(self._why_nothing(take))

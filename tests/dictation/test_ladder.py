@@ -43,6 +43,8 @@ def test_catalogue_is_consistent():
         assert not first.gated and not first.needs_gpu
     assert resolve("hinglish", "devanagari") == "hinglish-devanagari"
     assert resolve("english", "devanagari") == "english"
+    assert resolve("marathi") == "marathi-latin"
+    assert resolve("marathi", "devanagari") == "marathi"
     assert all(s in LANGUAGES for s in SPOKEN)
 
 

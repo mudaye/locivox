@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A bar on screen that shows listening, transcribing, the result or the problem
 - A list of your own names, which the English models listen for
 - Names you teach it are recognised by sound, however they were misheard
+- Hindi, Marathi and Minglish written in Latin letters, with English words given back their
+  spelling, or in Devanagari if you prefer
 - Filler-word removal, a personal vocabulary, and a window for fixing the last dictation
 
 ### Fixed
