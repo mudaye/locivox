@@ -236,7 +236,7 @@ def test_microphone_that_stays_on_keeps_what_came_before_the_key(sound_card, mon
     microphone._stream.callback(np.zeros((800, 1), np.float32), 0, None, None)
     assert len(heard) == 1  # and what comes after is not part of the dictation
 
-    monkeypatch.setattr("src.dictation.audio.SWITCH_OFF_AFTER", 0.0)
+    monkeypatch.setattr("src.dictation.audio.SWITCH_OFF_AFTER", -1.0)
     with pytest.raises(sound_card.CallbackStop):
         microphone._stream.callback(np.zeros((800, 1), np.float32), 0, None, None)
     monkeypatch.setattr("src.dictation.audio.SWITCH_OFF_AFTER", 300.0)

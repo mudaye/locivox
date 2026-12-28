@@ -216,6 +216,14 @@ class App:
                 radio=True,
             )
 
+        def mode(choice: str, name: str):
+            return item(
+                name,
+                lambda: self._change(mode=choice),
+                checked=lambda _: self.settings.mode == choice,
+                radio=True,
+            )
+
         yield item(f"{self.how_to} to dictate", None, enabled=False)
         yield item(f"Model: {self.ladder.current(self.language).name}", None, enabled=False)
         yield item(f"Version: {self.version}", None, enabled=False)
@@ -232,16 +240,8 @@ class App:
         )
         yield menu.SEPARATOR
         keys = readable(self.settings.hotkey)
-        for mode, name in (
-            ("hold", f"Hold {keys} while you speak"),
-            ("toggle", f"Press {keys} to start, and again to stop"),
-        ):
-            yield item(
-                name,
-                lambda _, __, mode=mode: self._change(mode=mode),
-                checked=lambda _, mode=mode: self.settings.mode == mode,
-                radio=True,
-            )
+        yield mode("hold", f"Hold {keys} while you speak")
+        yield mode("toggle", f"Press {keys} to start, and again to stop")
         yield item(
             "Keep the microphone on, to catch the first word",
             self._switch_stay_on,
