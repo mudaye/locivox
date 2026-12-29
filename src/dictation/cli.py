@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from src.dictation import settings as paths
-from src.dictation.catalog import FLEX_PAGE, LANGUAGES, MODELS, PRACTISED, SPOKEN, resolve
+from src.dictation.catalog import FLEX_PAGE, LANGUAGES, MODELS, PRACTISED, SPOKEN, label, resolve
 from src.dictation.settings import Settings
 from src.dictation.version import version
 
@@ -117,7 +117,7 @@ def setup(args) -> int:
     settings = Settings.load()
     print("Which language will you dictate in most?")
     for number, language in enumerate(SPOKEN, 1):
-        print(f"  {number}. {LANGUAGES[language].name}")
+        print(f"  {number}. {label(language)}")
     answer = input(f"Number [{SPOKEN.index(settings.language) + 1}]: ").strip()
     if answer:
         if answer not in [str(n) for n in range(1, len(SPOKEN) + 1)]:
@@ -130,6 +130,9 @@ def setup(args) -> int:
     settings.save()
 
     language = resolve(settings.language, settings.script)
+    if language not in SENTENCES:  # with one model, there is nothing to compare
+        print("\nDone. Start dictating with: locivox-dictate")
+        return 0
     print("\nRead six sentences aloud, and Locivox can check which model hears you best.")
     print("The recordings stay on this computer, in:")
     print(f"  {paths.clips_dir()}")
@@ -196,12 +199,16 @@ def status(args) -> int:
         current = ladder.current(language)
         candidate = ladder.next_candidate(language)
         for spec in ladder.steps(language):
-            notes = [n for n, yes in (
-                ("in use", spec == current),
-                ("next to test", spec == candidate),
-                ("downloaded", store.installed(spec)),
-                ("needs you to install it", spec in ladder.needs_install(language)),
-            ) if yes]
+            notes = [
+                n
+                for n, yes in (
+                    ("in use", spec == current),
+                    ("next to test", spec == candidate),
+                    ("downloaded", store.installed(spec)),
+                    ("needs you to install it", spec in ladder.needs_install(language)),
+                )
+                if yes
+            ]
             print(f"      {spec.id:18} {spec.download_mb:5} MB  {', '.join(notes)}")
     print("\nSettings:")
     for key, value in asdict(settings).items():

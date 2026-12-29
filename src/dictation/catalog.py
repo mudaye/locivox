@@ -9,7 +9,7 @@ ladder at all.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, List, Tuple
 
 HF = "https://huggingface.co"
@@ -50,6 +50,7 @@ class Language:
     flex_mode: str = "native"  # script that Flex writes: native | mixed | romanized
     latin: bool = False  # turn what the model writes into Latin letters
     script: str = "Devanagari"  # what it is written in otherwise
+    experimental: bool = False  # it gets too many words wrong to be relied on
 
 
 def _indic(code: str, name: str) -> ModelSpec:
@@ -113,6 +114,30 @@ def _parakeet(id: str, name: str, folder: str, download_mb: int, ram_mb: int) ->
     )
 
 
+# Id, name, model and own script. The first ones can also be written in Latin letters.
+_WITH_LATIN = (
+    ("telugu", "Telugu", "te", "Telugu script"),
+    ("malayalam", "Malayalam", "ml", "Malayalam script"),
+    ("punjabi", "Punjabi", "pa", "Gurmukhi"),
+    ("konkani", "Konkani", "kok", "Devanagari"),
+    ("nepali", "Nepali", "ne", "Devanagari"),
+    ("odia", "Odia", "or", "Odia script"),
+    ("assamese", "Assamese", "as", "Assamese script"),
+    ("maithili", "Maithili", "mai", "Devanagari"),
+    ("sanskrit", "Sanskrit", "sa", "Devanagari"),
+)
+_OWN_SCRIPT_ONLY = (
+    ("bodo", "Bodo", "brx", "Devanagari"),
+    ("dogri", "Dogri", "doi", "Devanagari"),
+    ("kashmiri", "Kashmiri", "ks", "Perso-Arabic script"),
+    ("manipuri", "Manipuri", "mni", "Meetei Mayek"),
+    ("santali", "Santali", "sat", "Ol Chiki"),
+    ("sindhi", "Sindhi", "sd", "Devanagari"),
+)
+# These got about 3 words in 10 or more wrong in everyday speech. So did Malayalam, but there
+# most of those are long words with one letter wrong.
+_EXPERIMENTAL = ("dogri", "kashmiri", "maithili", "santali", "sindhi")
+
 MODELS: Dict[str, ModelSpec] = {
     m.id: m
     for m in (
@@ -141,6 +166,9 @@ MODELS: Dict[str, ModelSpec] = {
         _with_english("kn", "Kannada"),
         _with_english("ta", "Tamil"),
         _with_english("bn", "Bengali"),
+        *(_indic(code, name) for _, name, code, _ in _WITH_LATIN + _OWN_SCRIPT_ONLY),
+        *(_with_english(code, name) for _, name, code, _ in _WITH_LATIN),
+        _indic("ur", "Urdu"),
         _hinglish("apex", 1000, 2200),
         ModelSpec(
             id="flex",
@@ -154,13 +182,16 @@ MODELS: Dict[str, ModelSpec] = {
 }
 
 
-def _with_own_script(id: str, name: str, code: str) -> Tuple[Language, Language]:
-    """A language in its own script, and in Latin letters."""
-    script = f"{name} script"
-    return (
-        Language(id, name, (f"indic-{code}",), code, script=script),
-        Language(f"{id}-latin", name, (f"indic-{code}-english",), code, latin=True, script=script),
+def _own_script(id: str, name: str, code: str, script: str) -> Language:
+    return Language(
+        id, name, (f"indic-{code}",), code, script=script, experimental=id in _EXPERIMENTAL
     )
+
+
+def _with_own_script(id: str, name: str, code: str, script: str = "") -> Tuple[Language, Language]:
+    """A language in its own script, and in Latin letters."""
+    own = _own_script(id, name, code, script or f"{name} script")
+    return own, replace(own, id=f"{id}-latin", ladder=(f"indic-{code}-english",), latin=True)
 
 
 LANGUAGES: Dict[str, Language] = {
@@ -204,6 +235,13 @@ LANGUAGES: Dict[str, Language] = {
         *_with_own_script("kannada", "Kannada", "kn"),
         *_with_own_script("tamil", "Tamil", "ta"),
         *_with_own_script("bengali", "Bengali", "bn"),
+        *(entry for language in _WITH_LATIN for entry in _with_own_script(*language)),
+        *(_own_script(*language) for language in _OWN_SCRIPT_ONLY),
+        # Urdu sounds like Hindi, and in Latin letters it is written like it too.
+        _own_script("urdu", "Urdu", "ur", "Urdu script"),
+        Language(
+            "urdu-latin", "Urdu", ("indic-hi-english",), "hi", latin=True, script="Urdu script"
+        ),
     )
 }
 
@@ -250,7 +288,25 @@ SPOKEN = (
     "kannada",
     "tamil",
     "bengali",
+    "telugu",
+    "malayalam",
+    "punjabi",
+    "konkani",
+    "urdu",
+    "nepali",
+    "odia",
+    "assamese",
+    "sanskrit",
+    "bodo",
+    "manipuri",
+    "maithili",
+    "sindhi",
+    "santali",
+    "dogri",
+    "kashmiri",
 )
+# The tray menu keeps the rest behind "More languages".
+FIRST = SPOKEN[:9]
 
 
 def resolve(language: str, script: str = "latin") -> str:
@@ -260,3 +316,14 @@ def resolve(language: str, script: str = "latin") -> str:
     """
     variant = f"{language}-{script}"
     return variant if variant in LANGUAGES else language
+
+
+def has_scripts(language: str) -> bool:
+    """Whether there is a choice between Latin letters and the language's own script."""
+    return resolve(language, "latin") != resolve(language, "devanagari")
+
+
+def label(language: str) -> str:
+    """Its name in a list."""
+    chosen = LANGUAGES[language]
+    return f"{chosen.name} (experimental)" if chosen.experimental else chosen.name

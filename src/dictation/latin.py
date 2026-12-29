@@ -11,8 +11,8 @@ The Hindi and Marathi models write everything in Devanagari, English included, s
 The best path through the sentence wins. Staying in one language costs nothing and
 switching does, which is what settles words that exist in both, such as "तो" and "to".
 
-Gujarati, Kannada, Tamil and Bengali work the same way. Unicode lays their letters out in the same
-order as Devanagari's, so they are moved there first, and everything after that is shared.
+The other languages work the same way. Unicode lays the letters of Indian scripts out in the
+same order as Devanagari's, so they are moved there first, and everything after that is shared.
 
 The data comes from `tools/build_latin_data.py`. Its sources and licences are in
 `latin_data/README.md`.
@@ -38,24 +38,58 @@ DATA = Path(__file__).with_name("latin_data")
 
 # -- scripts ---------------------------------------------------------------------------
 
-_BLOCKS = {"bn": 0x0980, "gu": 0x0A80, "ta": 0x0B80, "kn": 0x0C80}  # Devanagari's own begins at 0x0900
+# Where each script starts: Bengali and Assamese, Gurmukhi, Gujarati, Odia, Tamil, Telugu,
+# Kannada, Malayalam. Devanagari's own begins at 0x0900.
+_BLOCKS = (0x0980, 0x0A00, 0x0A80, 0x0B00, 0x0B80, 0x0C00, 0x0C80, 0x0D00)
 _TO_DEVANAGARI = {
-    start + i: 0x0900 + i for start in _BLOCKS.values() for i in range(0x70) if i not in (0x64, 0x65)
+    start + i: 0x0900 + i for start in _BLOCKS for i in range(0x70) if i not in (0x64, 0x65)
 }
 # Kannada's length marks, and Tamil's, are already part of the letter before them.
 _TO_DEVANAGARI.update({0x0CD5: None, 0x0CD6: None, 0x0BD7: None, 0x0CDE: 0x0934})
+# So are Telugu's. Malayalam's stands for the whole vowel "au".
+_TO_DEVANAGARI.update({0x0C55: None, 0x0C56: None, 0x0D57: 0x094C})
+_TO_DEVANAGARI.update({ord("ৰ"): 0x0930, ord("ৱ"): 0x0935, ord("ୱ"): 0x0935})
+_TO_DEVANAGARI.update({ord("ੰ"): 0x0902, ord("ੲ"): 0x0907, ord("ੳ"): 0x0909})
 
 
 def as_devanagari(text: str) -> str:
     """Text in another script with each letter replaced by its Devanagari twin."""
-    if not re.search("[\u0980-\u09ff\u0a80-\u0aff\u0b80-\u0bff\u0c80-\u0cff]", text):
+    if not re.search("[\u0980-\u0dff]", text):
         return text
-    text = unicodedata.normalize("NFC", text).replace("ৎ", "ত্")
+    text = unicodedata.normalize("NFC", text).replace("ৎ", "ত্").replace("ৰ", "র")
     # Bengali says "j" for its twin of "y", except in clusters or with a dot: "যদি" is "jodi".
     text = re.sub("(?<!্)য(?!়)", "জ", text)
     text = text.replace("র্য", "র্জ")
+    if re.search("[\u0a00-\u0a7f\u0b00-\u0b7f\u0c00-\u0c7f\u0d00-\u0d7f]", text):
+        text = _simpler(text)
     # Tamil has no letter for F, and writes a dotted sign before its P.
     return text.replace("ஃப", "\u095e").translate(_TO_DEVANAGARI)
+
+
+# Malayalam's letters without a vowel. The mark after them says that no short "u" follows, as
+# it does in "ആണ്" ("aanu").
+_CHILLUS = dict(zip("ൺൻർൽൾൿ", "ണനരലളക"))
+
+
+def _simpler(text: str) -> str:
+    """Gurmukhi, Odia, Telugu and Malayalam spelled with letters that Devanagari has too."""
+    text = text.replace("ਸ\u0a3c", "\u0a36").replace("ਲ\u0a3c", "ਲ")
+    # Gurmukhi's sign for a double letter: "ਬੱਸ" is "bass".
+    text = re.sub("ੱ([ਕ-ਹ])", lambda m: f"{_SINGLE.get(m[1], m[1])}੍{m[1]}", text)
+    # Odia has a "y" with a dot, and one without that is a "j", as in Bengali.
+    text = re.sub("(?<!୍)ଯ(?!\u0b3c)", "ଜ", text).replace("ଯ\u0b3c", "ଯ")
+    text = re.sub("(?<=[ସଶଦଜ]୍)ବ", "ଵ", text)
+    # "മീറ്റിംഗ്" is "meeting" and "എൻ്റെ" is "ente".
+    text = re.sub("([ണനരലളക]്)\u200d", lambda m: _CHILLU_OF[m[1][0]], text)
+    text = re.sub("ന്റ|ൻ്?റ", "ന്ട", text.replace("റ്റ", "ട്ട"))
+    text = re.sub("[ൺൻർൽൾൿ]", lambda m: _CHILLUS[m[0]] + "്\u200c", text)
+    text = re.sub("്\u200c(?=[ാ-്])", "", text)  # a slip of the model: "ജോയിൻായി"
+    text = re.sub("\u200c(?=[അ-ഹ])", "", text)
+    return re.sub("(?<=[\u0a00-\u0a7f\u0b00-\u0b7f\u0c00-\u0c7f])[\u200c\u200d]", "", text)
+
+
+_CHILLU_OF = {letter: chillu for chillu, letter in _CHILLUS.items()}
+_SINGLE = dict(zip("ਖਘਛਝਠਢਥਧਫਭ", "ਕਗਚਜਟਡਤਦਪਬ"))
 
 
 # -- sounds ----------------------------------------------------------------------------
@@ -89,6 +123,9 @@ def _tidy(word: str) -> str:
     return word.replace("व्ह", "व")
 
 
+_SOUTHERN = ("kn", "ta", "te", "ml")
+_EASTERN = ("bn", "as")
+
 # Tamil words never end in "t" or two hard sounds, or begin with a cluster or "t". Nor do they
 # have the borrowed letters "sh" and "f". One that does is usually English.
 _NOT_TAMIL = re.compile("(?:[टङस]|्[कचतप])्$|^[क-ह]्|^ट|[शष\u095e]")
@@ -98,10 +135,10 @@ def heard(word: str, language: str = "") -> str:
     """The sounds of a word written in Devanagari."""
     out: List[str] = []
     word = _tidy(word)
-    if language == "bn":
+    if language in _EASTERN:
         word = re.sub("ओ\u095f(?=[ािीुूेैोौ])", "व", re.sub("^[अए]्या", "ऍ", word))
         word = _without_silent(re.sub("(?<=.)्या", "ॅ", word))
-    if language in ("kn", "ta"):
+    if language in _SOUTHERN:
         # Hindi spells "bank" with the sign that these use to spell "time".
         word = re.sub("[ऐै]", lambda m: {"ऐ": "आइ", "ै": "ाइ"}[m[0]], word)
         word = re.sub("[औौ]", lambda m: {"औ": "आउ", "ौ": "ाउ"}[m[0]], word)
@@ -111,22 +148,24 @@ def heard(word: str, language: str = "") -> str:
             out.append(_CONSONANTS[c])
             following = word[i + 1 : i + 2]
             if following and following not in _SIGNS and following != _HALANT:
-                out.append("O" if language == "bn" else "a")
+                out.append("O" if language in _EASTERN else "a")
         elif c in _SIGNS:
             out.append(_SIGNS[c])
         elif c in _FULL_VOWELS:
-            out.append("O" if language == "bn" and c == "अ" else _FULL_VOWELS[c])
-        elif c == "ं" and language == "bn":
+            out.append("O" if language in _EASTERN and c == "अ" else _FULL_VOWELS[c])
+        elif c == "ं" and language in _EASTERN:
             out.append("ng")
         elif c in "ंँ":
-            out.append("" if language == "bn" else "n")
+            out.append("" if language in _EASTERN else "n")
         elif c == "ः":
             out.append("h")
     sounds = "".join(out)
     if language == "ta" and _NOT_TAMIL.search(word):
         # "மேட்டிங்" is "meeting": in English words, doubling only shows how a letter is said.
         return re.sub(r"([^aeiouAEO])\1+", r"\1", sounds)
-    return sounds
+    if language == "pa":  # "ਬੱਸ" and "ਚੈੱਕ", but not "ਪੱਕਾ"
+        return re.sub(r"([^aeiouAEO])\1+$|(?<=[EO])([^aeiouAEO])\2+", r"\1\2", sounds)
+    return sounds.replace("TT", "T") if language == "ml" else sounds
 
 
 # Between two spoken vowels, a Bengali "o" that is not written is not said: "আপনার" is "apnar".
@@ -134,7 +173,9 @@ def heard(word: str, language: str = "") -> str:
 _LETTER_CLASS = r"[क-ह\u0958-\u095f]"
 _SILENT = re.compile(
     r"(?<=[ािीुूेैोौॅअ-औक-ह\u0958-\u095f])(?![हङ])" + _LETTER_CLASS + r"(?!ह)"
-    r"(?![नणरमष\u095c\u095f]ेर?$|नो$)(?!(?<!आप)[नण]ा(?:\u095f|र)?$)(?=" + _LETTER_CLASS + "[ािीुूेैोौॅ])"
+    r"(?![नणरमष\u095c\u095f]ेर?$|नो$)(?!(?<!आप)[नण]ा(?:\u095f|र)?$)(?="
+    + _LETTER_CLASS
+    + "[ािीुूेैोौॅ])"
 )
 
 
@@ -173,8 +214,9 @@ def _table(script: str = "") -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
                 for b in group:
                     i, j = SOUNDS.index(a), SOUNDS.index(b)
                     change[i, j] = min(change[i, j], SAME_LETTER)
-    if script == "bn":
-        for pair in ("bv", "jz", "sS", "pf"):  # "ভিডিও", "জুম", "সেশন"
+    if script in _EASTERN:
+        for pair in ("bv", "jz", "sS", "pf", *(("cs", "cS") if script == "as" else ())):
+            # "ভিডিও", "জুম", "সেশন", and in Assamese also "ক্লাছ"
             i, j = SOUNDS.index(pair[0]), SOUNDS.index(pair[1])
             change[i, j] = change[j, i] = SAME_LETTER
     extra = np.full(n + 1, 1.8, np.float32)  # written, but not in the English word
@@ -188,7 +230,7 @@ def _table(script: str = "") -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 SAME_LETTER = 0.15
 _CHANGE, _EXTRA, _LOST = _table()
-_OWN_CHANGE = {script: _table(script)[0] for script in ("ta", "bn")}
+_OWN_CHANGE = {script: _table(script)[0] for script in ("ta", "bn", "as")}
 _CLASSES = {
     c: group[0] for group in ("kg", "cjzsS", "TDtdH", "pbfv", "mn", "r", "l") for c in group
 }
@@ -258,22 +300,41 @@ class _Syllable:
     implied: bool = True  # the vowel is not written
 
 
+_SAY_EVERY_A = (*_SOUTHERN, "or", "sa")
+
+
 def spell(word: str, language: str) -> str:
     """How people usually type a word, judging by its letters alone."""
     word = as_devanagari(word)
     if language == "bn":
         return _spell_bengali(word)
-    if language in ("gu", "kn", "ta"):
+    if language == "as":
+        return _spell_assamese(word)
+    if language in ("gu", "kok", "or", *_SOUTHERN):
         # "Dwarka", "swalpa", "Eshwar", but "tatva" and "sarva".
         word = re.sub("(?<=[दसशज]्)व", _W, word)
-    if language in ("kn", "ta"):
+    if language in _SAY_EVERY_A:
         return _spell_southern(word, language)
     ending = _MARATHI_ENDING.search(word) if language == "mr" else None
     if ending:
         stem = word[: ending.start()]
         nasal = "n" if stem.endswith("ं") else ""  # "पत्रांवरून" is "patranvarun"
         return spell(stem, language) + nasal + spell(ending[0], language)
-    word = _tidy(word).replace("ज्ञ", {"hi": "ग्य", "mr": "द्न्य"}.get(language, "ग्न"))
+    word = _tidy(word).replace(
+        "ज्ञ",
+        {"hi": "ग्य", "mr": "द्न्य", "kok": "द्न्य", "pa": "ग्य", "ne": "ग्य", "mai": "ग्य"}.get(
+            language, "ग्न"
+        ),
+    )
+    if language == "kok":
+        return _spell_konkani(word)
+    if language == "ne":
+        word = re.sub("[ंँ]$", "", word).replace("ङ", "ंग").replace("छ", "च")
+        word = re.sub("(?<=[ैेए])न$", "ना", word)  # "chha" is typed "cha", and "chhaina" "chaina"
+    if language == "pa":
+        word = re.sub("(?<=[ीू])[ंँ]$", "", word)  # "tusi", "nu", but "main", "haan"
+        word = re.sub(f"(.){_HALANT}\\1({_HALANT}ह)?$", r"\1", word)  # "vich", "gal", "kal"
+        word = re.sub("ं([नम])$", r"\1", word)  # "tin", "kam"
     if language == "gu":
         word = word.replace("झ", "ज़")  # said and typed "z", as in "ઓઝા"
         if word.startswith("आ"):
@@ -309,7 +370,9 @@ def _spell_northern(word: str, language: str) -> str:
             follows = "".join(after.consonants)[:1] if after else ""
             if follows and follows in ("pbmsv" if language == "gu" else "pbm"):
                 s.ending = "m"
-            elif language != "hi" and (after is None or (follows and follows in "yhrl")):
+            elif language not in ("hi", "pa", "mai") and (
+                after is None or (follows and follows in "yhrl")
+            ):
                 s.ending = ""  # "काहीं", "सांगायचंय": there the dot only marks a vowel
                 if after is None and language == "mr":
                     s.implied = False  # "हवं" is "hava"
@@ -322,6 +385,7 @@ def _spell_northern(word: str, language: str) -> str:
             continue
         if i == len(syllables) - 1:
             silent = len(s.consonants) == 1 or s.consonants[-1] not in ("y", "r", "l", "v", "w")
+            silent = silent and not (language == "ne" and s.consonants[1:] == ["ch"])  # "garcha"
         else:
             before, after = syllables[i - 1], syllables[i + 1]
             silent = (
@@ -332,7 +396,10 @@ def _spell_northern(word: str, language: str) -> str:
             )
         if silent:
             s.vowel = ""
-    return "".join("".join(s.consonants) + s.vowel + s.ending for s in syllables)
+    latin = "".join("".join(s.consonants) + s.vowel + s.ending for s in syllables)
+    if language in ("pa", "mai", "kok", "ne"):
+        latin = latin.replace("chchh", "chh").replace("chch", "cch")  # "achha", "baccha"
+    return latin
 
 
 _LONG = dict(zip("आाईीऊू", ("aa", "aa", "ee", "ee", "oo", "oo")))
@@ -342,8 +409,9 @@ _NASALS = "ङञणनमऩ"
 
 def _spell_southern(word: str, language: str) -> str:
     """
-    Kannada or Tamil. Every "a" is said, unlike in Hindi. Long vowels are typed double
-    in the first syllable, where they matter most: "vaanga", but "irukkirargal".
+    The southern languages, Odia and Sanskrit. Every "a" is said, unlike in Hindi. In the
+    south, long vowels are typed double in the first syllable, where they matter most:
+    "vaanga", but "irukkirargal".
     """
     letters: List[str] = []  # as written, with each implied "a" added
     for c in word:
@@ -357,7 +425,7 @@ def _spell_southern(word: str, language: str) -> str:
             letters.append(c)
 
     out: List[str] = []
-    first = True
+    first = language in _SOUTHERN
     for i, c in enumerate(letters):
         before = letters[i - 1] if i else ""
         after = letters[i + 1] if i + 1 < len(letters) else ""
@@ -369,12 +437,25 @@ def _spell_southern(word: str, language: str) -> str:
         elif c == "ं":
             out.append("n" if after and after in "कखगघचछजझटठडढतथदधन" else "m")
         elif c == "ः":
-            out.append("h" if language == "kn" else "")
+            out.append("" if language == "ta" else "h")
         elif language == "ta":
             out.append(_tamil(c, before, after))
+        elif language == "ml":
+            out.append(_malayalam(c, before, after))
         else:
             out.append(_LATIN_CONSONANTS[c])
     latin = "".join(out)
+    if language == "ml":
+        latin = latin.replace("thth", "th").replace("chch", "cch").replace("ngng", "ng")
+        latin = latin.replace("njnj", "nj")
+        # A short "u" that is not written: "ആണ്" is "aanu".
+        return latin + "u" if word.endswith(_HALANT) else latin
+    if language == "or":
+        latin = latin[:-1] + "ng" if word.endswith("ं") else latin
+    if language == "sa":
+        latin = latin.replace("ru", "ri") if re.search("[ऋृ]", word) else latin
+    if language in ("te", "or", "sa"):
+        return latin.replace("chchh", "cch").replace("chch", "cch").replace("jn", "gn")
     if language == "kn":
         return latin.replace("jn", "gn")
     # "paathu", "vecchu", "poi"
@@ -407,6 +488,26 @@ def _tamil(c: str, before: str, after: str) -> str:
     return "zh" if c == "ऴ" else _LATIN_CONSONANTS[c]
 
 
+def _malayalam(c: str, before: str, after: str) -> str:
+    joined = before in _LATIN_CONSONANTS  # no vowel between them
+    if c == "ट":  # "veedu", "undu", but "pattu"
+        return "t" if not before or (joined and before != "ण") or after == c else "d"
+    if c == "प" and before == "म" and joined:
+        return "b"  # "ambalam"
+    if c == "ङ":  # "njangal", "enkil"
+        return "n" if after in ("क", "ग") else "ng"
+    if c == "ञ":
+        return "n" if after in ("च", "ज") else "nj"
+    return {"त": "th", "ऴ": "zh"}.get(c) or _LATIN_CONSONANTS[c]
+
+
+def _spell_konkani(word: str) -> str:
+    """As in Goa, where Konkani is also written in Latin letters: "kitem", "mhaka", "zata"."""
+    word = word.replace("झ", "\u095b")
+    ends = re.search("[ािीुूेैोौ][ंँ]$", word)
+    return _spell_northern(word[:-1], "kok") + "m" if ends else _spell_northern(word, "kok")
+
+
 _BENGALI_CONSONANTS = {
     **_LATIN_CONSONANTS, "ङ": "ng", "छ": "ch", "\u095d": "r", "\u095c": "r", "\u095f": "y",
 }  # fmt: skip
@@ -424,7 +525,9 @@ def _spell_bengali(word: str) -> str:
         return stem if ends else stem + _BENGALI_VOWELS[word[-1]]
     # The last "o" is said after a cluster or an H and in some endings: "জন্ম" is "jonmo",
     # "শিক্ষিত" is "shikkhito", but "ঘর" is "ghor". Borrowed words end in T and D: "স্ট্যান্ড".
-    open_end = re.search(rf"[{_HALANT}ं][क-ह\u0958-\u095f]$|ह$|[िी]\u095f$|(?:[\u093f\u0943]|्.|्या)त$|^.त$", word)
+    open_end = re.search(
+        rf"[{_HALANT}ं][क-ह\u0958-\u095f]$|ह$|[िी]\u095f$|(?:[\u093f\u0943]|्.|्या)त$|^.त$", word
+    )
     open_end = open_end and not re.search(f"[नरसकपल]{_HALANT}[टड]$", word)
     # "হাওয়া" is "hawa", and "অ্যাপ" is "ap".
     word = re.sub("^[अए]्या", "आ", re.sub(r"ओ\u095f(?=[ािीुूेैोौ])", _W, word))
@@ -454,6 +557,37 @@ def _spell_bengali(word: str) -> str:
     if len(letters) > 2 and re.search(f"[क-ह\\u0958-\\u095f{_W}]$", word) and not open_end:
         letters.pop()
     return "".join(letters).replace("chch", "cch")
+
+
+_ANY_O = "ô"  # the vowel of a consonant that has none written
+
+
+def _spell_assamese(word: str) -> str:
+    """Written like Bengali, but "শ", "ষ" and "স" are said like a soft "h", typed "x"."""
+    word = _tidy(word)
+    word = re.sub("^क्ष", "ख", word).replace("क्ष", "क्ख").replace("ज्ञ", "ग्य")
+    letters: List[str] = []
+    for i, c in enumerate(word):
+        if c in _BENGALI_CONSONANTS:
+            joined = word[i - 1 : i] == _HALANT or word[i + 1 : i + 2] == _HALANT
+            said = {"च": "s", "छ": "s"}.get(c) or _BENGALI_CONSONANTS[c]
+            letters += ["x" if c in "शषस" and not joined else "s" if c in "शषस" else said, _ANY_O]
+        elif c == _HALANT or c in _SIGNS:
+            if letters and letters[-1] == _ANY_O:
+                letters.pop()
+            letters.append(_BENGALI_VOWELS.get(c, ""))
+        elif c in _FULL_VOWELS:
+            letters.append(_BENGALI_VOWELS[c])
+        elif c == "ं":
+            letters.append("ng")
+        elif c.isdigit():
+            letters.append(str(int(c)))
+    if len(word) > 2 and re.search("ोँ?$", word):
+        letters[-1] = "u"  # "eitu", "koru"
+    # As in Bengali, the last "o" is silent except after two consonants.
+    if len(letters) > 2 and letters[-1] == _ANY_O and not re.search(f"{_HALANT}.$", word):
+        letters.pop()
+    return "".join(letters).replace(_ANY_O, "o")
 
 
 # "ধ্য" is "ddh": only the breath of the second one is heard.
@@ -562,6 +696,13 @@ class Native:
                 return latin
         return ""
 
+    def unlike(self, word: str, sounds: str, matches: Iterable[Tuple[int, float]]) -> bool:
+        """True for a word of the list that no English word sounds just like."""
+        if not self.seen(word) or self.borrowed(word):
+            return False
+        limit = 0.05 if len(sounds) < 6 else 0.17  # a long word is hardly ever alike by chance
+        return all(far > limit * len(sounds) for _, far in matches)
+
     def everyday(self, word: str) -> bool:
         return self.seen(word) >= int(self._total * EVERYDAY_SHARE)
 
@@ -598,6 +739,7 @@ LONG = 5  # sounds
 EVERYDAY = 2.0  # bonus for the most common Hindi and Marathi words
 EVERYDAY_SHARE = 0.001  # how often each word in everyday-*.txt is taken to occur, at least
 SUFFIX = 1.0  # penalty for reading a word as English with a Marathi ending
+KNOWN = 2.0  # bonus for a word that is in the word list, in the languages with fewer English words
 JOINED = 3.0  # penalty for reading one word as two English ones
 ALONE = 0.15  # weight of an English word's own frequency, against what it follows
 
@@ -615,6 +757,20 @@ _TYPED_SUFFIXES = {
     "kn": "ಗಳನ್ನು=galannu ಗಳಲ್ಲಿ=galalli ಗಳಿಗೆ=galige ಗಳಿಂದ=galinda ಗಳು=galu ಗಳ=gala ಿನಲ್ಲಿ=inalli "
     "ನಲ್ಲಿ=nalli ದಲ್ಲಿ=dalli ಲ್ಲಿ=alli ಿನಿಂದ=ininda ಿಂದ=inda ಿಗೆ=ige ಗೆ=ge ನ್ನು=annu ಿನ=ina ನ=na ಾಗಿ=aagi "
     "ು=",
+    "te": "లకు=laku లలో=lalo లను=lanu నుంచి=nunchi నుండి=nundi కోసం=kosam తోనే=thone తో=tho లో=lo కి=ki కు=ku "
+    "ని=ni ను=nu గా=ga ులు=ulu లు=lu ుల=ula ల=la ు=",
+    "ml": "ിലേക്ക്=ilekku ിലേയ്ക്ക്=ilekku ിൽനിന്ന്=ilninnu ുകളിൽ=ukalil ുകളുടെ=ukalude ുകൾ=ukal കൾ=kal ിലുള്ള=ilulla "
+    "ിലെ=ile ിൽ=il ിന്റെ=inte യുടെ=yude ിനെ=ine ിന്=inu ിനും=inum ക്ക്=kku ോട്=odu ാണ്=aanu ും=um ായി=aayi ു= ്=",
+    "pa": "ਾਂ=an",
+    "or": "ଗୁଡ଼ିକ=gudika ମାନେ=mane ଟାକୁ=taku ଟାରେ=tare ଟିକୁ=tiku ଟିରେ=tire ଟିଏ=tie ଟା=ta ଟି=ti ରେ=re ରୁ=ru କୁ=ku ର=ra",
+    "as": "বোৰত=burot বোৰৰ=buror বোৰ=bur খনত=khonot খনৰ=khonor খন=khon টোত=tut টোৰ=tur টো=tu লৈ=loi ৰে=re "
+    "ত=ot ৰ=or ক=ok",
+    "kok": "ांनी=amni ांचें=anchem ांचे=anche ांक=ank ांत=ant ाचें=achem ाचो=acho ाची=achi ाचे=ache ाक=ak ान=an "
+    "ार=ar ां=am ांनीं=amnim",
+    "ne": "हरूको=haruko हरूलाई=harulai हरूमा=haruma हरूले=harule हरू=haru हरु=haru लाई=lai बाट=bata सँग=sanga को=ko "
+    "का=ka की=ki मा=ma ले=le",
+    "mai": "केँ=ken सँ=san मे=me के=ke",
+    "sa": "",
     "bn": "গুলোতে=gulote গুলোর=gulor গুলোকে=guloke গুলো=gulo গুলি=guli টাকে=take টাতে=tate টার=tar "
     "টাই=tai টা=ta টির=tir টি=ti তেও=teo তে=te কে=ke ের=er েও=eo েই=ei ে=e র=r ও=o ই=i",
     "ta": "ுக்கு=ukku க்கு=ukku ிலிருந்து=ilirundhu ிலேயே=ileye ில்=il ேல=la ுல=ula ல=la ோட=oda "
@@ -639,9 +795,30 @@ def _join(word: str, suffix: str) -> str:
 
 STEM = 0.15  # how far each sound of the word before such an ending may be
 # "He" or "that" in Gujarati, "that" and "this" in Kannada. Not the English "a", which is "અ".
-_NEVER_ENGLISH = {"gu": ("ए",), "kn": ("आ", "ई"), "bn": ("ए", "ओ", "ई", "इ"), "ta": ("आ", "अतु", "इतु")}
+_NEVER_ENGLISH = {
+    "gu": ("ए",),
+    "kn": ("आ", "ई"),
+    "bn": ("ए", "ओ", "ई", "इ"),
+    "ta": ("आ", "अतु", "इतु"),
+    "te": ("आ", "ई", "ए"),
+    "ml": ("आ", "ई"),
+    "or": ("ए", "ई", "आ"),
+    "as": ("ए", "इ", "ई"),
+    "pa": ("ए", "इ"),
+    "kok": ("ए",),
+    "ne": ("ए",),
+    "mai": ("ई", "ए"),
+    "sa": (),
+}
 # English that these models write as it is said, which is closer to another word.
-_MISHEARD = {"fasT": "first", "leT": "late", "vik": "week", "reT": "rate", "let": "late", "meTin": "meeting"}
+_MISHEARD = {
+    "fasT": "first",
+    "leT": "late",
+    "vik": "week",
+    "reT": "rate",
+    "let": "late",
+    "meTin": "meeting",
+}
 _LETTERS = {
     "A": "ए", "B": "बी", "C": "सी", "D": "डी", "E": "ई", "F": "एफ", "G": "जी", "H": "एच",
     "I": "आई|आय", "J": "जे", "K": "के", "L": "एल", "M": "एम", "N": "एन", "O": "ओ", "P": "पी",
@@ -666,6 +843,14 @@ _BENGALI_LETTER = re.compile("|".join(sorted(_BENGALI_LETTER_OF, key=len, revers
 _WORD = re.compile("[\u0900-\u0963\u0970-\u097f\u200c\u200d]+|[A-Za-z]+(?:'[A-Za-z]+)?")
 
 
+# English words so common that they would win over almost any short word that sounds like one.
+_SMALL_WORDS = frozenset(
+    "a an the this that these those then than them they their there it its is in as at on of or are was were we he "
+    "she him her his me my to do be by no not so if up us you your who what when where why how have has had i i'm "
+    "one but and all can will well".split()
+)
+
+
 class _Option(NamedTuple):
     text: str
     score: float
@@ -676,8 +861,10 @@ class _Option(NamedTuple):
 def initials(word: str, language: str = "") -> str:
     """ "जीपीएस" is "GPS": three or more letter names in a row."""
     pattern, names = _LETTER, _LETTER_OF
-    if language == "bn":
+    if language in _EASTERN:
         pattern, names = _BENGALI_LETTER, _BENGALI_LETTER_OF
+    if language in ("te", "ml"):  # these end a letter's name without a vowel: "ఎస్"
+        word = word.replace("\u200c", "").replace(_HALANT, "").replace("ऎ", "ए").replace("ऒ", "ओ")
     letters = "".join(names[name] for name in pattern.findall(word))
     return letters if len(letters) >= 3 and pattern.sub("", word) == "" else ""
 
@@ -686,11 +873,13 @@ def _options(word: str, language: str) -> List[_Option]:
     english_words, native_words = english(), native(language)
     if word.isascii():
         return [_Option(word, 0.0, english_words.number(word), True)]
-    if language == "bn" and native_words.loans.get(word):  # "ভিডিও" also spells "VDO"
+    careful = language not in ("hi", "mr", "gu", "kn", "ta")
+    strict = careful and language != "bn"
+    if careful and native_words.loans.get(word):  # "ভিডিও" also spells "VDO"
         known = native_words.loans[word]
         return [_Option(known, 0.0, english_words.number(known), True)]
     # In Bengali, "এটিকে" ("this one") also spells "ATK".
-    if initials(word, language) and not (language == "bn" and native_words.everyday(word)):
+    if initials(word, language) and not (careful and native_words.everyday(word)):
         return [_Option(initials(word, language), 0.0, None, True)]
     found = [_Option(native_words.spelling(word), native_words.likely(word), None, False)]
     sounds = heard(word, language)
@@ -710,14 +899,30 @@ def _options(word: str, language: str) -> List[_Option]:
             known = native_words.loans.get(word)
             if known:  # there is nothing to guess: "டீ" is "tea"
                 return [_Option(known, 0.0, english_words.number(known), True)]
-            sounds, matches = "", matches[:2]
+            sounds, matches = "", () if strict else matches[:2]
+        elif strict:
+            words, native_word = english_words.words, bool(native_words.seen(word))
+            matches = tuple(
+                (number, far)
+                for number, far in matches
+                if not (native_word and words[number].lower() in _SMALL_WORDS)
+                and not (
+                    word[0] in _FULL_VOWELS
+                    and len(sounds) <= 5
+                    and words[number][0] not in "aeiouAEIOUhHsS"
+                )
+            )
     if language == "ta" and len(sounds) >= 3 and matches and _NOT_TAMIL.search(word):
         found[0] = found[0]._replace(score=found[0].score - BORROWED)
-    elif len(sounds) >= LONG and any(far <= 0.1 * len(sounds) for _, far in matches):
+    elif len(sounds) >= LONG and any(
+        far <= (0.17 if strict and len(sounds) >= 7 else 0.1) * len(sounds) for _, far in matches
+    ):
         # Too long to be a coincidence: an English word that Hindi or Marathi has borrowed.
         found[0] = found[0]._replace(score=found[0].score - BORROWED)
     elif found[0].score > math.log(EVERYDAY_SHARE) - 1:
         found[0] = found[0]._replace(score=found[0].score + EVERYDAY)
+    if strict and native_words.unlike(word, sounds, matches):
+        found[0] = found[0]._replace(score=found[0].score + KNOWN)
     for number, far in matches:
         found.append(_Option(english_words.words[number], -CLOSENESS * far, number, True))
     for suffix, latin in _suffixes(language) if sounds else ():
@@ -729,7 +934,10 @@ def _options(word: str, language: str) -> List[_Option]:
             # Better evidence than sound: "ಮೊಬೈಲ್" is known, so "ಮೊಬೈಲನ್ನು" is "mobileannu".
             return [_Option(_join(known, latin), 0.0, None, True)]
         if len(stem) >= (4 if newer else 3):
-            for number, far in english_words.closest(stem, language)[:2]:
+            close = english_words.closest(stem, language)[:2]
+            if strict and native_words.unlike(word[: -len(suffix)], stem, close):
+                break
+            for number, far in close:
                 if newer and far > STEM * len(stem):
                     continue
                 text = _join(english_words.words[number], latin)
@@ -788,6 +996,8 @@ def choose(words: Sequence[str], language: str) -> List[_Option]:
 
 def in_latin(text: str, language: str) -> str:
     """`text` with every word in Latin letters."""
+    if language not in _SUFFIXES and language not in _TYPED_SUFFIXES:
+        language = "hi"  # there is no word list: only for finding English in Devanagari
     text = as_devanagari(text)
     if not re.search("[\u0900-\u097f]", text):
         return text

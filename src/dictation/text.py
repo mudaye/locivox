@@ -17,7 +17,7 @@ from src.vocabulary import VocabularyManager
 
 FILLERS = frozenset(
     "um umm ummm uh uhh uhhh uhm erm hmm hmmm mhm उम्म उम्मम अम्म हम्म हम्मम "
-    "અમ અમ્મ અહ ઉમ્મ હમ્મ ಅಹ್ ಉಮ್ಮ್ ಹಮ್ಮ್ ಹ್ಮ್ அஹ் அஹ ஆஹ் ம்ம் ஹ்ம்".split()
+    "અમ અમ્મ અહ ઉમ્મ હમ્મ ಅಹ್ ಉಮ್ಮ್ ಹಮ್ಮ್ ಹ್ಮ್ అహ్ ఉమ్మ్ హమ్మ్ హ్మ్ അഹ് ഹ്മ് ഹും മ്മ് ਹਮਮ ਉਮਮ ହ୍ମ୍ அஹ் அஹ ஆஹ் ம்ம் ஹ்ம்".split()
 )
 # Doubling these in English is always a stumble. "That that" and "had had" can be right.
 STUTTERS = frozenset("the a an i to and of my we you it's i'm".split())
@@ -29,14 +29,15 @@ def _bare(word: str) -> str:
     return word.strip(EDGE).lower()
 
 
-# Devanagari, Gujarati, Tamil and Kannada, whose letters Unicode lays out in the same order.
-_SCRIPTS = (0x0900, 0x0A80, 0x0B80, 0x0C80)
+# Devanagari, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada and Malayalam, whose letters
+# Unicode lays out in the same order.
+_SCRIPTS = (0x0900, 0x0A00, 0x0A80, 0x0B00, 0x0B80, 0x0C00, 0x0C80, 0x0D00)
 
 
 def _repair_vowels(text: str) -> str:
     """Two vowels on one letter, as in "आाना", are never valid. Keep the first."""
-    # Tamil and Kannada have vowels that can be stored in two parts. Those are valid.
-    if re.search("[\u0b80-\u0bff\u0c80-\u0cff]", text):
+    # From Odia on, some vowels can be stored in two parts. Those are valid.
+    if re.search("[\u0b00-\u0d7f]", text):
         text = unicodedata.normalize("NFC", text)
     for start in _SCRIPTS:
         if not any(start <= ord(c) < start + 0x80 for c in text):

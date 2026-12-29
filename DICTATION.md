@@ -22,8 +22,8 @@ python -m src.dictation setup
 python -m src.dictation
 ```
 
-`setup` asks for your main language and where to keep models, then offers to record six
-sentences. Recording them lets Locivox check which model hears *you* best. They stay on your
+`setup` asks for your main language and where to keep models. For languages that have several
+models it then offers to record six sentences. Recording them lets Locivox check which model hears *you* best. They stay on your
 computer. If your system drive is small, choose a folder on another drive.
 
 If Locivox is installed as a package with `pip install "locivox[dictation]"`, use
@@ -76,7 +76,7 @@ same keys and say, in English, whichever language you dictate in:
 
 | Say | What happens |
 | --- | --- |
-| "Switch to Tamil", "Change the language to Hindi" | Changes the language |
+| "Switch to Tamil", "Change the language to Hindi" | Changes the language, to any in the tray menu |
 | "Switch to Hindi and English", "Switch to Marathi and English" | Hinglish, Minglish |
 | "Write in Tamil script", "Write in its own script", "Write in Latin letters" | Changes the letters |
 | "Undo", "Go back" | Right after a command: puts back what it changed |
@@ -97,6 +97,9 @@ same keys and say, in English, whichever language you dictate in:
 - The first word is easily lost while the microphone is off between dictations. Tick *Keep the
   microphone on* if commands often fail.
 - "Hinglish" and "Minglish" are nearly always heard as "English", so use the names in the table.
+- Of 12 synthetic voices each asking for a later language, 9 or more were understood for Telugu,
+  Punjabi, Nepali, Sanskrit, Bodo, Manipuri, Sindhi, Kashmiri, Urdu, Santali and Dogri, and 6 to 8
+  for Malayalam, Konkani, Odia, Assamese and Maithili. The tray menu always works.
 - The small English model checks dictations of up to 8 seconds, in every language. Longer
   ones are never commands. For Hindi and Marathi this takes about 500 MB more memory.
 
@@ -115,10 +118,17 @@ Each language starts on its first model and moves right only when that is an imp
 | Kannada | IndicConformer Kannada with Parakeet small |
 | Tamil | IndicConformer Tamil with Parakeet small |
 | Bengali | IndicConformer Bengali with Parakeet small |
+| Telugu, Malayalam, Punjabi, Konkani, Nepali, Odia, Assamese, Sanskrit, Maithili | Their own IndicConformer, with Parakeet small |
+| Urdu | IndicConformer Hindi with Parakeet small. In Urdu script, IndicConformer Urdu |
+| Bodo, Manipuri, Sindhi, Santali, Dogri, Kashmiri | Their own IndicConformer |
 
-Gujarati, Kannada, Tamil and Bengali have one entry each, which also handles English mixed in. Each model
-is a download of about 190 MB. To test one on your own voice, run
-`python -m src.dictation setup` again and choose that language.
+All but Hindi and Marathi have one entry each, which also handles English mixed in. Each model
+is a download of about 190 MB. The tray menu keeps the languages after Bengali under *More
+languages*.
+
+Dogri, Kashmiri, Maithili, Santali and Sindhi are marked *experimental*, because the model got
+about 3 to 4 words in 10 wrong. [How the others did](#the-languages-under-more-languages) is
+below.
 
 ### Latin letters or the language's own script
 
@@ -129,6 +139,12 @@ English words are written by sound ("मीटिंग"), unless you have Flex.
 Gujarati, Kannada, Tamil and Bengali work the same way: "kale meeting chhe", "naale meeting ide",
 "naalaikku meeting irukku", "kal meeting ache". The tray menu offers their own script while one of them is chosen.
 The choice is shared, so changing language keeps it.
+
+So do Telugu, Malayalam, Punjabi, Konkani, Urdu, Nepali, Odia, Assamese, Sanskrit and Maithili:
+"naaku meeting undi", "enikku meeting undu", "meeting kinne vaje hai". Urdu in Latin letters is
+written by the Hindi model, because the two sound alike. Bodo, Dogri and Sindhi are always in
+Devanagari, Manipuri in Meetei Mayek, Santali in Ol Chiki and Kashmiri in Perso-Arabic script.
+Sindhi in the Arabic script is not possible with this model.
 
 The IndicConformer models write only Devanagari, so Locivox converts it, and works out which
 words were English. That adds about 0.02 seconds. On recordings of mixed Hindi and
@@ -141,11 +157,17 @@ On 200 recordings of everyday speech in each of the newer languages, about 85% o
 in Gujarati and Kannada and 80% in Tamil got their right spelling. On 120 other recordings each,
 about 2% of the native words wrongly became English ones. Claude judged both by eye, so treat
 them as estimates. To stop a common word from turning English, add it to `everyday-gu.txt`,
-`everyday-kn.txt`, `everyday-ta.txt` or `everyday-bn.txt` in `src/dictation/latin_data`.
+`everyday-kn.txt` or the one for your language in `src/dictation/latin_data`.
 
 Bengali was tested on 201 recordings: 15% of the words were wrong in read sentences, and 14% in
 everyday speech from a collection that the model's makers also use. Mixed Bengali and English was
 tried only on a few written sentences.
+
+For four of the later languages, Claude read 45 written transcripts of everyday speech each, not
+used for tuning. About 90% of the English words in Punjabi and Konkani got their right spelling,
+and about 75% in Telugu and Malayalam. Around 1% of the native words wrongly became English ones.
+These were transcripts typed by people, so mistakes of the speech model come on top. Nobody who
+speaks these languages has checked the spelling yet.
 
 - If an English word comes out wrong, fix it with *Fix the last dictation* and tick *Always
   change*.
@@ -180,6 +202,38 @@ Spelling differences count as mistakes. Kannada and Tamil join several words int
 sound costs more there: in Kannada, 5% of the letters were wrong. In everyday speech, more words
 differ from the reference: 20% in Gujarati and 36 to 39% in Kannada and Tamil. Part of that is
 spoken forms that the reference spells formally.
+
+#### The languages under *More languages*
+
+Tested on 60 to 100 recordings of everyday speech in each language, from
+[IndicVoices](https://huggingface.co/datasets/ai4bharat/IndicVoices). The model's makers also use
+that collection, so your results may be worse. Each takes about 0.5 s per 10 s of speech, as Tamil
+does. Read sentences are from [FLEURS](https://huggingface.co/datasets/google/fleurs), 60 each.
+
+| Language | Words wrong | Letters wrong | Words wrong, read sentences |
+| --- | --- | --- | --- |
+| Urdu, in Urdu script | 10% | 4% | 18% |
+| Punjabi | 11% | 5% | 14% |
+| Nepali | 13% | 4% | 24% |
+| Assamese | 18% | 6% | 26% |
+| Sanskrit | 21% | 5% | |
+| Bodo | 22% | 6% | |
+| Manipuri | 26% | 8% | |
+| Odia | 26% | 8% | 20% |
+| Telugu | 27% | 8% | 20% |
+| Konkani | 29% | 10% | |
+| Malayalam | 41% | 10% | 21% |
+| Sindhi (experimental) | 29% | 11% | |
+| Santali (experimental) | 34% | 9% | |
+| Dogri (experimental) | 36% | 19% | |
+| Maithili (experimental) | 37% | 14% | |
+| Kashmiri (experimental) | 39% | 13% | |
+
+Malayalam joins several words into one, so one wrong letter counts as a whole wrong word. Urdu in
+Latin letters was only tried on 25 recordings, by eye. Assamese loses its apostrophes: "ক'ব"
+is written "ক ব".
+
+#### Why Hinglish starts on the Hindi model
 
 Hinglish used to start on another model, Hinglish Swift, which writes Latin letters and
 punctuation itself. The Hindi model with Parakeet small replaced it after this comparison on
