@@ -183,8 +183,8 @@ def test_phrases_are_pasted_while_still_recording(app, editor, monkeypatch):
         threading.Thread(target=run, daemon=True).start()
 
     monkeypatch.setattr(app.dictation.microphone, "start", talk)
-    menu = {str(i): i for i in app.icon.menu.items}
-    experiments = {str(i): i for i in menu["Experiments"].submenu.items}
+    menu = {i.text: i for i in app.icon.menu.items}  # `str` adds what is inside a submenu
+    experiments = {i.text: i for i in menu["Experiments"].submenu.items}
     experiments["Paste each phrase when I pause (press Ctrl+Win to start and to stop)"](app.icon)
     wait_until(lambda: app.state == "ready" and app.dictation.paste_phrase is not None)
     keyboard = Controller()
