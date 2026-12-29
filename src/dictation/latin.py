@@ -85,6 +85,11 @@ def _tidy(word: str) -> str:
     return word.replace("व्ह", "व")
 
 
+# Tamil words never end in "t" or two hard sounds, or begin with a cluster or "t". Nor do they
+# have the borrowed letters "sh" and "f". One that does is usually English.
+_NOT_TAMIL = re.compile("(?:[टङस]|्[कचतप])्$|^[क-ह]्|^ट|[शष\u095e]")
+
+
 def heard(word: str, language: str = "") -> str:
     """The sounds of a word written in Devanagari."""
     out: List[str] = []
@@ -108,7 +113,11 @@ def heard(word: str, language: str = "") -> str:
             out.append("n")
         elif c == "ः":
             out.append("h")
-    return "".join(out)
+    sounds = "".join(out)
+    if language == "ta" and _NOT_TAMIL.search(word):
+        # "மேட்டிங்" is "meeting": in English words, doubling only shows how a letter is said.
+        return re.sub(r"([^aeiouAEO])\1+", r"\1", sounds)
+    return sounds
 
 
 def _table(script: str = "") -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -516,7 +525,8 @@ _TYPED_SUFFIXES = {
     "kn": "ಗಳನ್ನು=galannu ಗಳಲ್ಲಿ=galalli ಗಳಿಗೆ=galige ಗಳಿಂದ=galinda ಗಳು=galu ಗಳ=gala ಿನಲ್ಲಿ=inalli "
     "ನಲ್ಲಿ=nalli ದಲ್ಲಿ=dalli ಲ್ಲಿ=alli ಿನಿಂದ=ininda ಿಂದ=inda ಿಗೆ=ige ಗೆ=ge ನ್ನು=annu ಿನ=ina ನ=na ಾಗಿ=aagi "
     "ು=",
-    "ta": "ுக்கு=ukku க்கு=ukku ிலிருந்து=ilirundhu ிலேயே=ileye ில்=il ுல=ula ல=la ோட=oda ையும்=aiyum "
+    "ta": "ுக்கு=ukku க்கு=ukku ிலிருந்து=ilirundhu ிலேயே=ileye ில்=il ேல=la ுல=ula ல=la ோட=oda "
+    "ையுமே=aiyume ேயுமே=eyume ையும்=aiyum ேயும்=eyum "
     "ை=ai ெல்லாம்=ellam லாம்=laam களை=galai கள்=gal ும்=um ான=aana ாக=aaga ின்=in ுன்னு=unnu ன்னு=unnu "
     "ுங்க=unga ு=",
 }  # fmt: skip
@@ -532,14 +542,14 @@ def _suffixes(language: str) -> List[Tuple[str, str]]:
 
 def _join(word: str, suffix: str) -> str:
     """ "office" and "ige" are typed "officege"."""
-    return word + (suffix[1:] if word[-1] == "e" and suffix[:1] in ("i", "u") else suffix)
+    return word + (suffix[1:] if word[-1] == "e" and suffix[:1] in ("e", "i", "u") else suffix)
 
 
 STEM = 0.15  # how far each sound of the word before such an ending may be
 # "He" or "that" in Gujarati, "that" and "this" in Kannada. Not the English "a", which is "અ".
-_ONE_VOWEL = {"gu": ("ए",), "kn": ("आ", "ई"), "ta": ("आ",)}
+_NEVER_ENGLISH = {"gu": ("ए",), "kn": ("आ", "ई"), "ta": ("आ", "अतु", "इतु")}
 # English that these models write as it is said, which is closer to another word.
-_MISHEARD = {"fasT": "first", "leT": "late", "vik": "week", "reT": "rate"}
+_MISHEARD = {"fasT": "first", "leT": "late", "vik": "week", "reT": "rate", "let": "late", "meTin": "meeting"}
 _LETTERS = {
     "A": "ए", "B": "बी", "C": "सी", "D": "डी", "E": "ई", "F": "एफ", "G": "जी", "H": "एच",
     "I": "आई|आय", "J": "जे", "K": "के", "L": "एल", "M": "एम", "N": "एन", "O": "ओ", "P": "पी",
@@ -576,10 +586,13 @@ def _options(word: str, language: str) -> List[_Option]:
     newer = language in _TYPED_SUFFIXES
     if newer and len(word) == 1 and word in _CONSONANTS:
         return found  # a stray letter, not "a"
-    if word in _ONE_VOWEL.get(language, ()):
+    if word in _NEVER_ENGLISH.get(language, ()):
         return found
     matches = english_words.closest(sounds, language)
     if newer:
+        cluster = re.sub("^([pbfkgtTdDsS])i(?=[lr])", r"\1", sounds)
+        if language == "ta" and cluster != sounds:  # "பிளாங்க்" is "blank"
+            matches += english_words.closest(cluster, language)
         meant = english_words.number(_MISHEARD.get(sounds, ""))
         matches = ((meant, 0.0),) if meant is not None else matches
         if native_words.everyday(word):
@@ -587,7 +600,9 @@ def _options(word: str, language: str) -> List[_Option]:
             if known:  # there is nothing to guess: "டீ" is "tea"
                 return [_Option(known, 0.0, english_words.number(known), True)]
             sounds, matches = "", matches[:2]
-    if len(sounds) >= LONG and any(far <= 0.1 * len(sounds) for _, far in matches):
+    if language == "ta" and len(sounds) >= 3 and matches and _NOT_TAMIL.search(word):
+        found[0] = found[0]._replace(score=found[0].score - BORROWED)
+    elif len(sounds) >= LONG and any(far <= 0.1 * len(sounds) for _, far in matches):
         # Too long to be a coincidence: an English word that Hindi or Marathi has borrowed.
         found[0] = found[0]._replace(score=found[0].score - BORROWED)
     elif found[0].score > math.log(EVERYDAY_SHARE) - 1:
