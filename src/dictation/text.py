@@ -56,11 +56,16 @@ def _repair_vowels(text: str) -> str:
             dot, halant = chr(start + 0x02), chr(start + 0x4D)
             text = re.sub(f"{dot}[{dot}{late[1:]}+", dot, text)
             text = re.sub(f"{halant}+(?={late}|{halant})", "", text)
+            text = re.sub(f"(.{halant})\\1+(?=(.))", lambda m: m[1] * (1 + (m[1][0] != m[2])), text)
+        if start in (0x0B80, 0x0C80):  # full vowels never meet in these: "ஆஓட்டோ" is "ஆட்டோ"
+            text = re.sub(f"([{a}-{au}])[{a}-{au}]+", r"\1", text)
     return text
 
 
 def clean(text: str) -> str:
     text = _repair_vowels(text)
+    # An ending that was split off: "ஸ்டேஷன் க்கு" is one word, and so is "ಆಫೀಸ್ ಗೆ".
+    text = re.sub("(?<=[\u0bcd\u0ccd]) (?=(?:க்கு|ல|ಗೆ)(?:\\s|$))", "", text)
     words: List[str] = []
     capitalise = False
     for word in text.split():

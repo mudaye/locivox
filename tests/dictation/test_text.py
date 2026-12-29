@@ -120,3 +120,9 @@ def test_hints_skip_what_the_model_cannot_spell():
     assert hints(["Rohan Deshpande", "Jean-Luc", "Zoë", "समीर", "Q8", "Al"]) == (
         "Rohan Deshpande/Rohan/Deshpande/Jean Luc/Jean/Luc/Zoe"
     )
+
+
+def test_split_tamil_and_kannada_endings_are_joined():
+    assert clean("ஸ்டேஷன் க்கு போ") == "ஸ்டேஷன்க்கு போ"
+    assert clean("நான் வரல") == "நான் வரல"
+    assert clean("ஆஓட்டோ") == "ஆட்டோ"

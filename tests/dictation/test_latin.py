@@ -14,6 +14,7 @@ from src.dictation.latin import (
     spell,
     tidy,
 )
+from src.dictation.text import clean
 
 
 @pytest.mark.parametrize(
@@ -60,12 +61,22 @@ def test_mixed_speech(language, written, expected):
         ("kn", "ನನ್ನ ಮೊಬೈಲನ್ನು ನೋಡಿ", "nanna mobileannu nodi"),
         ("ta", "நாளைக்கு ஆபீஸ்ல மீட்டிங் இருக்கு", "naalaikku officela meeting irukku"),
         ("gu", "એ ઘરે ગયો", "e ghare gayo"),
+        ("gu", "એ છે મારો દ્વારકાધીશ", "e chhe maro dwarkadhish"),
         ("kn", "ಸಾರಿಗೆ", "saarige"),
+        ("kn", "ನಾಳೆ ಮೀಟಿಂಗ್ ಬರ್ತಾ ಇದ್ಯಾ", "naale meeting barta idya"),
+        ("ta", "சாமியே டீ குடிச்சியா", "saamiye tea kudicchiya"),
+        # As the Tamil model spelled them for a real speaker.
+        ("ta", "நாளைக்கு ஆஃபிஸ் ல மேட்டிங் இருக்கு", "naalaikku officela meeting irukku"),
+        ("ta", "கொஞ்சம் லேத்த் ஆகும்", "konjam late aagum"),
+        ("ta", "அந்த பைலேல அனுப்பாங்க பிளியாஸ்", "antha filela anuppanga please"),
+        ("ta", "ஸ்டேஷன் க்கு ஆஓட்டோ எவ்வளவு ஆகும்", "stationukku auto evvalavu aagum"),
+        ("gu", "આ ફાઇલ મને ઈમેલ કરો પ્લીઝ", "aa file mane email karo please"),
+        ("kn", "ಈ ಫೈಲ್ ನನಗೆ ಇಮೇಲ್ ಮಾಡಿ ಪ್ಲೀಸ್", "ee file nanage email maadi please"),
         ("ta", "டாக்டர் வந்து பஸ் டைம் சொன்னாங்க", "doctor vanthu bus time sonnanga"),
     ],
 )
 def test_other_scripts(language, written, expected):
-    assert in_latin(written, language) == expected
+    assert in_latin(clean(written), language) == expected
 
 
 @pytest.mark.parametrize(
@@ -75,6 +86,8 @@ def test_other_scripts(language, written, expected):
         ("gu", "હતું", "hatu"),
         ("kn", "ಹೇಗಿದ್ದೀರಾ", "hegiddira"),
         ("kn", "ಸಂಸ್ಥೆ", "samsthe"),
+        ("kn", "ಸ್ವಲ್ಪ", "swalpa"),
+        ("kn", "ತತ್ವ", "tatva"),
         # One Tamil letter is K, G or part of NG, and so on for the others.
         ("ta", "வாங்க", "vaanga"),
         ("ta", "அவர்கள்", "avargal"),
