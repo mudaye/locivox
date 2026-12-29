@@ -38,11 +38,35 @@ report()
 root.mainloop()
 """
 
+# The same with Windows' own text box. Tk draws one itself, and does not say where its cursor is.
+STANDARD_EDITOR = """
+import ctypes, tkinter as tk
+user32 = ctypes.windll.user32
+user32.CreateWindowExW.restype = user32.GetFocus.restype = ctypes.c_void_p
+root = tk.Tk()
+root.geometry("500x200+50+50")
+root.attributes("-topmost", True)
+root.update()
+CHILD_VISIBLE_MULTILINE = 0x50000004
+box = ctypes.c_void_p(user32.CreateWindowExW(
+    0, "EDIT", "", CHILD_VISIBLE_MULTILINE, 0, 0, 500, 200,
+    ctypes.c_void_p(root.winfo_id()), None, None, None))
+def report():
+    text = ctypes.create_unicode_buffer(1000)
+    user32.GetWindowTextW(box, text, 1000)
+    print(ascii((user32.GetFocus() == box.value, text.value)), flush=True)
+    root.after(100, report)
+root.after(300, root.focus_force)
+root.after(600, lambda: user32.SetFocus(box))
+report()
+root.mainloop()
+"""
+
 
 class Editor:
-    def __init__(self):
+    def __init__(self, program=EDITOR):
         self.process = subprocess.Popen(
-            [sys.executable, "-c", EDITOR], stdout=subprocess.PIPE, text=True
+            [sys.executable, "-c", program], stdout=subprocess.PIPE, text=True
         )
         self.lines = queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
@@ -87,6 +111,14 @@ class Engine:
 @pytest.fixture
 def editor():
     e = Editor()
+    e.wait_for((True, ""))
+    yield e
+    e.process.kill()
+
+
+@pytest.fixture
+def standard_editor():
+    e = Editor(STANDARD_EDITOR)
     e.wait_for((True, ""))
     yield e
     e.process.kill()
@@ -215,7 +247,9 @@ def colour_near(place, wanted):
     return any(max(abs(a - b) for a, b in zip(rgb, c)) <= 40 for _, c in colours)
 
 
-def test_words_to_come_are_shown_at_the_cursor(app, editor, monkeypatch):
+def test_words_to_come_are_shown_at_the_cursor(app, standard_editor, monkeypatch):
+    editor = standard_editor
+
     def talk(on_audio):
         def run():
             sound = np.concatenate([speech(6), noise(1.5)])
