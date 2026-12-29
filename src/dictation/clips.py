@@ -141,6 +141,22 @@ SENTENCES: Dict[str, Tuple[str, ...]] = {
         "Intha velaikku namakku innum neram vendum endru ninaikkiren.",
         "Mazhaiyal indraiya aattam rathu seyyappattathu.",
     ),
+    "bengali": (
+        "দয়া করে কাল সকালের মধ্যে আমাকে সব তথ্য পাঠিয়ে দিন।",
+        "আজ বাজারে খুব ভিড় ছিল, তাই আমার দেরি হয়ে গেল।",
+        "সন্ধ্যায় আপনি কি আমার সঙ্গে চা খেতে আসবেন?",
+        "বাচ্চারা বাগানে নতুন গাছ লাগিয়েছে।",
+        "আমার মনে হয় এই কাজের জন্য আমাদের আরও সময় লাগবে।",
+        "বৃষ্টির জন্য আজকের খেলা বাতিল হয়েছে।",
+    ),
+    "bengali-latin": (
+        "Kal sokale meeting ache, please time e asben.",
+        "Aj bajare khub bhir chilo, tai amar deri hoye gelo.",
+        "Sondhyay apni ki amar songe cha khete asben?",
+        "Ami report pathiye diyechi, ekbar check kore nin.",
+        "Amar mone hoy ei kajer jonno amader aro somoy lagbe.",
+        "Brishtir jonno ajker khela batil hoyeche.",
+    ),
 }
 
 

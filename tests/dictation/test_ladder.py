@@ -48,7 +48,7 @@ def test_catalogue_is_consistent():
     assert all(s in LANGUAGES for s in SPOKEN)
 
 
-@pytest.mark.parametrize("language", ["gujarati", "kannada", "tamil"])
+@pytest.mark.parametrize("language", ["gujarati", "kannada", "tamil", "bengali"])
 def test_newer_languages_handle_english_unless_in_their_own_script(language):
     latin, own = LANGUAGES[resolve(language)], LANGUAGES[resolve(language, "devanagari")]
     assert latin.latin and not own.latin

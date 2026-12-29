@@ -106,7 +106,7 @@ packages = ["src", "src.gui", "src.dictation"]
 
 [tool.setuptools.package-data]
 src = ["*.yaml", "*.yml", "*.txt"]
-"src.dictation" = ["latin_data/*"]
+"src.dictation" = ["latin_data/*", "practice_data/*"]
 
 [tool.black]
 line-length = 100

@@ -3,7 +3,9 @@ Builds src/dictation/latin_data, which src/dictation/latin.py uses to write Indi
 languages in Latin letters. Only needed to change that data.
 
     pip install pyarrow numpy
-    python tools/build_latin_data.py FOLDER
+    python tools/build_latin_data.py FOLDER [LANGUAGE ...]
+
+Name languages, such as "bn", to rebuild only theirs and leave the English data as it is.
 
 FOLDER holds these downloads. Their licences are in src/dictation/latin_data/README.md.
 
@@ -23,6 +25,7 @@ import math
 import multiprocessing
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +43,7 @@ WORDS = {  # what a word is written with
     "gu": re.compile("[\u0a81-\u0ae3]+"),
     "kn": re.compile("[\u0c81-\u0ce3]+"),
     "ta": re.compile("[\u0b82-\u0bd7]+"),
+    "bn": re.compile("[\u0981-\u09e3\u200d]+"),
 }
 
 # English sounds as Indian speakers usually say them, in the letters of latin.SOUNDS.
@@ -162,6 +166,8 @@ def english(folder: Path) -> None:
 def plain(latin: str, language: str) -> str:
     """Without the choices that differ from person to person: "aapanaa" is "apana"."""
     latin = re.sub("aa+|ee+|oo+", lambda m: {"a": "a", "e": "i", "o": "u"}[m[0][0]], latin)
+    if language == "bn":
+        return re.sub("ey$", "e", latin.replace("chh", "ch"))
     if language == "gu":
         return re.sub("a$", "", latin.replace("oae", "oe")) or latin
     if language == "ta":
@@ -205,6 +211,11 @@ def usual(options: collections.Counter, guess: str, language: str) -> str:
     return "a" + best if guess.startswith("aa") and re.match("a(?!a)", best) else best
 
 
+def composed(text: str) -> str:
+    """Bengali can write "য়" as one character or as two."""
+    return unicodedata.normalize("NFC", text)
+
+
 def english_words() -> frozenset:
     with np.load(DATA / "english.npz") as data:
         return frozenset(data["words"].tobytes().decode().lower().split("\n"))
@@ -219,12 +230,12 @@ def native(folder: Path, language: str) -> None:
     for part in ("train", "dev", "test"):
         file = dakshina / "lexicons" / f"{language}.translit.sampled.{part}.tsv"
         for line in file.read_text(encoding="utf-8").splitlines():
-            word, latin, times = line.split("\t")
+            word, latin, times = composed(line).split("\t")
             spellings[word][latin] += int(times)
     # People also spelled whole sentences, which shows how they write common words.
     file = dakshina / "romanized" / f"{language}.romanized.rejoined.aligned.cased_nopunct.tsv"
     for line in file.read_text(encoding="utf-8").splitlines():
-        word, _, latin = line.partition("\t")
+        word, _, latin = composed(line).partition("\t")
         if WORDS[language].fullmatch(word) and re.fullmatch("[A-Za-z]+", latin):
             spellings[word][latin.lower()] += 1
 
@@ -232,14 +243,14 @@ def native(folder: Path, language: str) -> None:
     file = f"{language}.wiki-filt.train.text.shuf.txt.gz"
     with gzip.open(dakshina / "native_script_wikipedia" / file, "rt", encoding="utf-8") as lines:
         for line in lines:
-            seen.update(WORDS[language].findall(line))
+            seen.update(WORDS[language].findall(composed(line)))
     total = sum(seen.values())
 
     rows = []
     for word in sorted({*spellings, *(w for w, n in seen.items() if n >= 5)}):
         guess = spell(word, language)
         options = spellings.get(word)
-        if options and language in ("gu", "kn", "ta"):
+        if options and language in ("gu", "kn", "ta", "bn"):
             best = usual(options, guess, language)
             rows.append(f"{word}\t{'' if best == guess else best}\t{seen[word]}")
             continue
@@ -257,7 +268,8 @@ def native(folder: Path, language: str) -> None:
 if __name__ == "__main__":
     DATA.mkdir(exist_ok=True)
     source = Path(sys.argv[1])
-    english(source)
+    if not sys.argv[2:]:
+        english(source)
     ENGLISH = english_words()
-    for code in WORDS:
+    for code in sys.argv[2:] or WORDS:
         native(source, code)
