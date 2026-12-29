@@ -187,7 +187,9 @@ def distances(
 
 # -- Hindi and Marathi spelling --------------------------------------------------------
 
+_W = "\ue000"  # stands for a "व" that is typed "w"
 _LATIN_CONSONANTS = {
+    _W: "w",
     **dict(zip("कखगघङ", ("k", "kh", "g", "gh", "n"))),
     **dict(zip("चछजझञ", ("ch", "chh", "j", "jh", "n"))),
     **dict(zip("टठडढण", ("t", "th", "d", "dh", "n"))),
@@ -217,6 +219,9 @@ class _Syllable:
 def spell(word: str, language: str) -> str:
     """How people usually type a word, judging by its letters alone."""
     word = as_devanagari(word)
+    if language in ("gu", "kn", "ta"):
+        # "Dwarka", "swalpa", "Eshwar", but "tatva" and "sarva".
+        word = re.sub("(?<=[दसशज]्)व", _W, word)
     if language in ("kn", "ta"):
         return _spell_southern(word, language)
     ending = _MARATHI_ENDING.search(word) if language == "mr" else None
@@ -270,7 +275,7 @@ def _spell_northern(word: str, language: str) -> str:
         if not s.implied or s.ending:
             continue
         if i == len(syllables) - 1:
-            silent = len(s.consonants) == 1 or s.consonants[-1] not in ("y", "r", "l", "v")
+            silent = len(s.consonants) == 1 or s.consonants[-1] not in ("y", "r", "l", "v", "w")
         else:
             before, after = syllables[i - 1], syllables[i + 1]
             silent = (
@@ -436,6 +441,8 @@ class Native:
                 word, latin, seen = line.split("\t")
                 self._words[word] = (latin, int(seen))
         everyday = (DATA / f"everyday-{language}.txt").read_text(encoding="utf-8")
+        _, _, loans = everyday.partition("\n# English words")
+        self.loans = dict(e.partition("=")[::2] for e in as_devanagari(loans).split())
         for entry in as_devanagari(re.sub("#.*", "", everyday)).split():
             word, _, latin = entry.partition("=")
             known, seen = self._words.get(word, ("", 0))
@@ -526,6 +533,8 @@ def _suffixes(language: str) -> List[Tuple[str, str]]:
 def _join(word: str, suffix: str) -> str:
     """ "office" and "ige" are typed "officege"."""
     return word + (suffix[1:] if word[-1] == "e" and suffix[:1] in ("i", "u") else suffix)
+
+
 STEM = 0.15  # how far each sound of the word before such an ending may be
 # "He" or "that" in Gujarati, "that" and "this" in Kannada. Not the English "a", which is "અ".
 _ONE_VOWEL = {"gu": ("ए",), "kn": ("आ", "ई"), "ta": ("आ",)}
@@ -574,6 +583,9 @@ def _options(word: str, language: str) -> List[_Option]:
         meant = english_words.number(_MISHEARD.get(sounds, ""))
         matches = ((meant, 0.0),) if meant is not None else matches
         if native_words.everyday(word):
+            known = native_words.loans.get(word)
+            if known:  # there is nothing to guess: "டீ" is "tea"
+                return [_Option(known, 0.0, english_words.number(known), True)]
             sounds, matches = "", matches[:2]
     if len(sounds) >= LONG and any(far <= 0.1 * len(sounds) for _, far in matches):
         # Too long to be a coincidence: an English word that Hindi or Marathi has borrowed.

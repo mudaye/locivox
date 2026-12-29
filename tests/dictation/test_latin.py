@@ -60,7 +60,10 @@ def test_mixed_speech(language, written, expected):
         ("kn", "ನನ್ನ ಮೊಬೈಲನ್ನು ನೋಡಿ", "nanna mobileannu nodi"),
         ("ta", "நாளைக்கு ஆபீஸ்ல மீட்டிங் இருக்கு", "naalaikku officela meeting irukku"),
         ("gu", "એ ઘરે ગયો", "e ghare gayo"),
+        ("gu", "એ છે મારો દ્વારકાધીશ", "e chhe maro dwarkadhish"),
         ("kn", "ಸಾರಿಗೆ", "saarige"),
+        ("kn", "ನಾಳೆ ಮೀಟಿಂಗ್ ಬರ್ತಾ ಇದ್ಯಾ", "naale meeting barta idya"),
+        ("ta", "சாமியே டீ குடிச்சியா", "saamiye tea kudicchiya"),
         ("ta", "டாக்டர் வந்து பஸ் டைம் சொன்னாங்க", "doctor vanthu bus time sonnanga"),
     ],
 )
@@ -75,6 +78,8 @@ def test_other_scripts(language, written, expected):
         ("gu", "હતું", "hatu"),
         ("kn", "ಹೇಗಿದ್ದೀರಾ", "hegiddira"),
         ("kn", "ಸಂಸ್ಥೆ", "samsthe"),
+        ("kn", "ಸ್ವಲ್ಪ", "swalpa"),
+        ("kn", "ತತ್ವ", "tatva"),
         # One Tamil letter is K, G or part of NG, and so on for the others.
         ("ta", "வாங்க", "vaanga"),
         ("ta", "அவர்கள்", "avargal"),
