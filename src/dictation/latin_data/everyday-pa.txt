@@ -1,0 +1,63 @@
+# Words people say more often than they write, so the word counts miss them, and words
+# that sound like an English one. Add "=" and a spelling to change how one is written.
+ਉਹ=oh ਤੋਂ ਇਸ ਅਸੀਂ=asi ਜਿਵੇਂ ਉਸ ਠੀਕ ਸਾਡੇ ਜਾਂ ਪੰਜਾਬ ਪੰਜਾਬੀ ਗੱਲ=gal ਮੇਰੇ ਕਿਉਂਕਿ=kyunki
+ਕਾਫੀ=kafi ਸਮੇਂ=same ਸੀਗਾ ਸੌ ਅਲੱਗ=alag ਕੋਲ ਗਏ ਚੀਜ਼=cheez ਔਰ ਮੇਰੀ ਮਿਲ ਦਿੱਤਾ ਸਾਡੀ ਸ਼੍ਰੀ=sri
+ਪੈਂਦਾ ਲੱਗ=lag ਅਗਰ ਖੇਡਾਂ ਕਰਨੀ ਅਕਾਲ ਕਿਤੇ ਬਾਕੀ ਪੈਸੇ ਦੱਸ ਦੇਖ ਕਰੀਏ ਵਾਲੀ ਬੋਲ ਕਿਵੇਂ ਦਸ ਸੀਗੇ ਬਸ ਬੋਲੀ
+ਸਿੱਖ ਚਲੋ ਕਰੋ ਸਕੇ ਸਮਾਨ ਦੂਰ ਲਿਆ ਸੋ ਨਵੇਂ ਮਿਲਦੀ ਖਾਣ ਸੀਗੀ ਵੈਸੇ ਬੜਾ ਕਾਫ਼ੀ=kafi ਛੇ ਸਾਰੀ ਬੜੀ ਮਨ ਪੂਰਾ
+ਕੱਲ=kal ਰਹਿਣ ਕਿਸ ਵਾਰੀ ਬੜੇ ਖਰਾਬ ਖੇਡ ਸਾਲ ਜਦ ਲਓ ਪ੍ਰਦੇਸ਼ ਕੌਰ ਉੱਪਰ ਦੇਖਦੇ ਬਿਜਲੀ ਕੁ ਸਵੇਰੇ ਪਿਆ
+ਕਿਉਂਕੀ=kyunki ਰੱਖ ਪੀ ਲੱਖ ਸਾਧਨ ਅੱਠ ਹੱਥ ਮਿਲਿਆ ਬੀ ਘੁੰਮਣ ਲੈਣ ਪਿਆਰ ਘਰਾਂ ਸਕਣ ਦੇਖੋ ਖੇਤੀ ਨਵੀਂ ਰੋਜ਼
+ਢੰਗ ਰਹੀਆਂ ਸਿਰ ਗਰਮੀ ਲੋਕੀ ਉਸਦਾ ਲੈਣਾ ਸੱਤ ਖੁਦ ਬੱਚਾ ਪੀਣ ਪੂਰੇ ਕਰਾਂ ਖੁਸ਼ ਰੁਪਏ ਸਮਝ ਹਨਾ ਦੋਸਤ ਨੇੜੇ ਰੂਪ
+ਗਲਤ ਤਰਾਂ=tarah ਗਰਮ ਆਲੇ ਭੇਜ ਕਰਾਂਗੇ ਖਾਣੇ ਪਈ ਹਰਿਆਣਾ ਹੌਲੀ ਪਾਸੇ ਜਿਨਾਂ ਵੇਖ ਹਾਲ ਨੌਕਰੀ ਤੂੰ ਪੜ੍ਹਨ ਘਰੇ
+ਖੇਡਣ ਲੇਕਿਨ ਰਹਿਣਾ ਰੋਪੜ ਐਵੇਂ ਬਣੀ ਨਵੀਆਂ ਕਦੀ ਹਵਾ ਐਂ ਲਿਖ ਨਾਚ ਫੋਟੋਆਂ ਦਿਲ ਬਣੇ ਦਿੱਲੀ=Delhi ਮਿਲੇ
+ਕੁੜੀ=kudi ਕਿਆ ਮਰਜ਼ੀ ਲੈਣੀ ਮੰਨ ਹਿੰਦੂ ਸਾਗ ਕਰੇ ਪਏ ਆਨੰਦ ਮੁੰਡੇ ਬੰਦ ਦੌੜ ਖਤਮ ਮਾਣ ਲੋ ਦੇਰ ਖੇਤਰਾਂ
+ਕਿਹੜੀ=kehdi ਆਪਸ ਕਰਨੇ ਰਾਜਸਥਾਨ ਯਾਰ ਸੋਹਣਾ ਭਰ ਸ਼ਹੀਦ ਹਮ ਜਾਣੀ ਅਗਲੇ ਮੰਡੀ ਸਫਰ ਮਾਰ ਮਿਲੀ ਗਰਮੀਆਂ ਫਸਲ
+ਔਖਾ ਕਰਾ ਲਿਖਣ ਉਸੇ ਸਲਾਹ ਨਿਕਲ ਅਭਿਆਸ ਪਾਈ ਜੋੜ ਕੋਲੋਂ ਸ਼ੌਕ ਪ੍ਰਤੀ ਸਕੀਏ ਸ਼ੁੱਧ ਬਣਦੀ ਹੱਲ ਖੋ ਸੋਹਣੀ
+ਵਿਸਾਖੀ ਆਵੇ ਘੁੰਮਣਾ ਮੇਲੇ ਪੂਜਾ ਕਣਕ ਜਾਏ ਹੂੰ ਸ਼ਰਮਾ ਲਿਓ ਨਗਰ ਐਨੀ ਨਜ਼ਰ ਤਰਨ ਪੰਛੀ ਕਰੀ ਸ਼ਾਂਤੀ ਵੀਰ
+ਦਿਵਾਲੀ ਓਹ ਲੰਗਰ ਸੁਣ ਲਈਏ ਵੀਰੇ ਰੋਜ਼ਾਨਾ ਕੱਢ ਪੁੱਛ ਮਿਲਣ ਕਸ਼ਮੀਰ ਦੇਸ਼ਾਂ ਸਕਾਂ ਦੁੱਖ ਓਂ ਦੇਣੀ ਜਾਈਏ
+ਬਾਜ਼ਾਰ ਲਾਭ ਭਰਾ ਗ੍ਰੰਥ ਮਾਹੌਲ ਹਜੇ ਕਰਵਾਈ ਫਲ ਕਰਵਾਇਆ ਧਰਮਾਂ ਤੇਲ ਕੁਮਾਰ ਸਿਖਲਾਈ ਸੋਹਣੇ ਅਹਿਮ ਕੇਂਦਰ ਲਏ
+ਮਰੀਜ਼ ਵੇਖਣ ਗਿਆਨ ਆਰਥਿਕ ਤਾਰਨ ਪ੍ਰਦੂਸ਼ਣ ਬਾਰ ਭਗਤ ਜਮੀਨ ਰਾਮ ਤੇਈ ਪਾਲਣ ਸੁੱਖ ਜਾਨ ਗੰਨਿਆਂ=gannian ਰੋਕੋ
+ਅੰਤ=ant ਨੌ ਨੌਂ ਉਰੇ ਫੇਰ ਧੋ ਪੇੜ ਝੂਲੇ ਲਿਖੇ ਦਹਾ ਧੀ ਤੇੜੇ ਸਾੜੀ=saadi ਮੂ ਸ਼ਹੀਦਾਂ ਸੁੱਕ ਮਟਰੀ ਹੈ ਦੇ ਵੀ
+ਵਿੱਚ ਨੂੰ ਤੇ ਅਤੇ ਬਹੁਤ ਮੈਂ ਦਾ ਹਨ ਦੀ ਤਾਂ=tan ਹੀ ਕਿ ਆ=aa ਨਾਲ ਨੇ ਜੀ ਹਾਂ ਸੀ ਇੱਕ ਕੇ ਇਹ=eh ਹਾਂਜੀ
+ਨਹੀਂ ਉਹਨਾਂ=ohna ਹੋ ਐ=ae ਮੈਨੂੰ ਵਧੀਆ=vadhiya ਕੀ ਕੋਈ ਜੋ ਲਈ ਆਪਣੇ ਕਰ ਸਾਨੂੰ ਤੁਸੀਂ=tusi ਨਾ ਕਰਕੇ
+ਚ=ch ਜਾਂਦਾ ਕਰਦੇ ਤਰ੍ਹਾਂ=tarah ਜਿਹੜਾ=jehda ਹੁੰਦਾ ਹੋਰ ਫਿਰ ਜ਼ਿਆਦਾ ਸਕਦੇ ਆਪਾਂ ਮਤਲਬ ਜਿਹੜੇ=jehde ਜਿਸ
+ਪਰ ਅੱਜ ਜਦੋਂ ਉੱਥੇ ਜਾ ਲੋਕ ਜੇ ਕੀਤਾ ਕਈ ਘਰ ਜਿਹੜੀ=jehdi ਗਿਆ=gaya ਜਾਂਦੇ ਕੰਮ=kam ਸਾਰੇ ਹੁਣ ਰਿਹਾ=reha
+ਆਪਣੀ ਕਰਨ ਕਿਸੇ ਕਰਨਾ ਦੀਆਂ=diyan ਹੁੰਦੀ ਸਭ ਰਹੇ ਦੋ ਉਹਦੇ=ohde ਆਪਣਾ ਜਾਂਦੀ ਕੁਛ=kuch ਤੁਹਾਨੂੰ ਹਰ ਕੀਤੀ
+ਹੁੰਦੇ ਪਹਿਲਾਂ=pehla ਮੇਰਾ ਇਹਨਾਂ=ehna ਆਂ=aan ਬਾਰੇ ਹੈਗਾ ਅੱਛਾ=acha ਲੈ ਵਗੈਰਾ ਚਾਹੀਦਾ ਲੋਕਾਂ ਏ ਜਿਆਦਾ
+ਭਾਸ਼ਾ ਪਾਣੀ ਬਾਅਦ ਇੱਥੇ ਨੀ ਬੱਚੇ=bache ਹੋਇਆ ਪਸੰਦ ਉਹਨੂੰ=ohnu ਤੱਕ ਪਤਾ ਰਹੀ ਕੱਲ੍ਹ=kal ਤੁਹਾਡੇ ਹੈਗੀ
+ਬੱਚਿਆਂ ਕੁਝ ਹੋਵੇ ਹੋਏ ਚੀਜ਼ਾਂ=cheezan ਦਿਨ ਸਿੰਘ ਗਈ ਲੱਗਦਾ=lagda ਸਾਰੀਆਂ=sariyan ਤਰੀਕੇ ਵੱਖ=vakh
+ਕਰਦਾ ਸਕਦਾ ਵੱਧ=vadh ਅੱਗੇ ਸਾਹਿਬ ਹਜ਼ਾਰ ਸਾਰਾ ਜਾਣਾ ਵਾਸਤੇ ਵਾਲੇ ਘੱਟ ਨਾਲ਼ ਹੋਈ ਜਾਵੇ ਸਨ ਸਾਡਾ ਹੋਣ ਬਾਹਰ
+ਈ ਧੰਨਵਾਦ=dhanvad ਕਰਦੀ ਦਿੰਦੇ ਜਿਹਦੇ=jehde ਉੱਤੇ ਪੰਜ ਖਾਣਾ ਇਹਦੇ=ehde ਬਣਾ ਕਾਰਨ ਚਾਹੀਦੀ ਵਾਰ ਭਾਰਤ ਜਾਣ
+ਜਿਹੜੀਆਂ=jehdian ਹੈਗੇ ਵਾ ਜਿੱਦਾਂ ਵਰਤੋਂ ਸ਼ੁਰੂ ਬਿਲਕੁਲ ਸਤਿ=sat ਪਾ ਆਉਂਦੇ ਜਿੱਥੇ ਹੁੰਦੀਆਂ ਜਗ੍ਹਾ
+ਤੁਹਾਡੀ ਜੇਕਰ ਆਈ ਸਰਕਾਰ ਇਲਾਵਾ ਤੁਹਾਡਾ ਚਾਰ ਵਿੱਚੋਂ ਗੁਰੂ ਤਿੰਨ=tin ਰਹਿੰਦੇ=rehnde ਸਹੀ ਪਿੰਡ ਆਪ
+ਉਹਦੀ=ohdi ਧਰਮ ਲੈਂਦੇ ਓ ਅ ਤੌਰ ਜਾਂਦੀਆਂ ਉੱਨੀ ਉਨ੍ਹਾਂ=ohna ਆਮ ਜਿਹਾ ਸਕਦੀ ਦਿੱਤੀ ਸ ਰਹਿੰਦਾ=rehnda ਚੱਲ
+ਦਿਓ ਸੱਭਿਆਚਾਰ ਖੇਤਰ ਉਹਦਾ=ohda ਨਾਮ ਭੰਗੜਾ ਸਿੱਖਿਆ ਪਿੰਡਾਂ ਧਿਆਨ ਕਹਿ ਛੋਟੇ ਜ਼ਿੰਦਗੀ ਸਿਹਤ ਕੱਪੜੇ ਤਿਆਰ
+ਆਉਂਦਾ ਚੰਗੀ ਕਦੇ ਬਣ ਕਲਾ ਮਿਲਦਾ ਦੇਸ਼ ਤਿਉਹਾਰ ਦੇਖਿਆ ਸਰੀਰ ਆਇਆ ਉਸਨੂੰ ਅੰਮ੍ਰਿਤਸਰ ਦੇਖਣ ਪਰਿਵਾਰ ਕਿਹਾ=keha
+ਆਉਂਦੀ ਬੰਦਾ ਲੱਗਿਆ ਜਲਦੀ ਸ਼ਹਿਰ ਆਏ ਆਉਣ ਜੀਵਨ ਇਨ੍ਹਾਂ=ehna ਕਿਹੜਾ=kehda ਕਿਹੜੇ=kehde ਇਹਦਾ=ehda
+ਇਹਦੀ=ehdi ਇਹਨੂੰ=ehnu ਲੱਗਦੀ=lagdi ਲੱਗਦੇ=lagde ਕਿਉਂ=kyun ਰਹਿੰਦੀ=rehndi ਔਡਰ=order
+ਕੁੜੀਆਂ=kudiyan
+# English words, as these are written when said.
+ਟੈਮ=time ਪ੍ਰੋਪਰ=proper ਮਿੰਟ=minute ਪੈਟਰੋਲ=petrol ਮੈਸੇਜ=message ਈਮੇਲ=email ਫਾਈਲ=file
+ਮੀਟਿੰਗ=meeting ਆਫਿਸ=office ਦਫ਼ਤਰ=daftar ਸੌਰੀ=sorry ਪਾਸਬੁੱਕ=passbook ਐਂਬੂਲੈਂਸ=ambulance
+ਨਰਸਾਂ=nursan ਅਡਵਾਂਸ=advance ਪਲੇਟਫਾਰਮ=platform ਪਾਰਟੀ=party ਕਸਟਮਰ=customer ਲੂਜ਼=loose
+ਮਬੈਲ=mobile ਪਲੱਸ=plus ਗੌਰਮੈਂਟ=government ਸਪਰੇ=spray ਸਪਰੇਅ=spray ਸਟਾਫ=staff ਬੈਡ=bed
+ਪਿਚਰ=picture ਫਿਲਮਾਂ=filman ਮਸ਼ੀਨਾਂ=machinan ਮਿੰਟਾਂ=mintan ਮੋਸਕੋ=Moscow ਗੇਟ=gate
+ਵੈੱਬਸਾਈਟ=website ਵਟਸਐਪ=WhatsApp ਔਡਰ=order ਫੋਰ=four ਨੋ=no ਸਰ=sir ਟਾਈਮ=time ਹੈਲੋ=hello
+ਓਕੇ=okay ਮੈਮ=ma'am ਸਕੂਲ=school ਫੋਨ=phone ਬੁੱਕ=book ਨੰਬਰ=number ਕੈਬ=cab ਔਨਲਾਈਨ=online
+ਡਾਂਸ=dance ਬਟ=but ਮੀਡੀਆ=media ਸੂਟ=suit ਰੇਟ=rate ਯੂ=you ਪ੍ਰੋਡਕਟ=product ਡਰਾਈਵਰ=driver
+ਡਿਲੀਵਰੀ=delivery ਕੰਪਨੀ=company ਕਲਰ=colour ਬੱਸ=bus ਪ੍ਰੋਬਲਮ=problem ਗੇਮ=game ਪੇਂਟਿੰਗ=painting
+ਬੈਂਕ=bank ਥੈਂਕ=thank ਪ੍ਰਾਈਵੇਟ=private ਪ੍ਰੋਗਰਾਮ=program ਯੋਗਾ=yoga ਐਪ=app ਕਲਾਸ=class
+ਯੂਨੀਵਰਸਿਟੀ=university ਜਨਵਰੀ=january ਡਾਕਟਰ=doctor ਫ਼ੋਨ=phone ਟੀਚਰ=teacher
+ਰੈਸਟੋਰੈਂਟ=restaurant ਇੰਡੀਆ=India ਐਂਡ=and ਮੋਬਾਈਲ=mobile ਕਾਰਡ=card ਪੇਮੈਂਟ=payment ਫੋਟੋ=photo
+ਟੈਕਨੋਲੋਜੀ=technology ਇੰਗਲਿਸ਼=english ਯੂਜ਼=use ਫੇਮਸ=famous ਟੈਕਨੋਲਜੀ=technology ਫਰੀ=free
+ਮੇਨ=main ਮੈਡਮ=madam ਵੀਡੀਓ=video ਕਾਰ=car ਕ੍ਰਿਕਟ=cricket ਕੰਪਿਊਟਰ=computer ਆਰਡਰ=order
+ਕੁਆਲਿਟੀ=quality ਬਾਈਕ=bike ਹੋਟਲ=hotel ਪੁਲਿਸ=police ਟੀਮ=team ਫੀਸ=fees ਕਨੇਡਾ=canada
+ਮੋਬਾਇਲ=mobile ਕਾਲ=call ਹੈਲਪ=help ਚੈਨਲ=channel ਟੂ=to ਪੇਪਰ=paper ਪਾਸ=pass ਸੋਸ਼ਲ=social
+ਫੰਕਸ਼ਨ=function ਯੂਜ=use ਮਾਰਚ=march ਚੈੱਕ=check ਫੈਮਲੀ=family ਸਾਈਡ=side ਫੂਡ=food ਪਾਰਕ=park
+ਲੋਕਲ=local ਗੂਗਲ=google ਟੈਸਟ=test ਲੈਵਲ=level ਫਰਵਰੀ=february ਅਗਸਤ=august ਮਸਾਲਾ=masala
+ਪਲੀਜ਼=please ਰੋਡ=road ਮਿਕਸ=mix ਕੈਂਸਲ=cancel ਕੈਨੇਡਾ=canada ਲੰਡਨ=london ਪ੍ਰੋਵਾਈਡ=provide
+ਡਰਾਇੰਗ=drawing ਸਟੇਸ਼ਨ=station ਸ਼ੋਪਿੰਗ=shopping ਸਰਵਿਸ=service ਜੂਨ=june ਕਲਚਰ=culture
+ਅਵੇਲੇਬਲ=available ਚੇਂਜ=change ਰਨਿੰਗ=running ਡਿਜ਼ਾਇਨ=design ਰੇਲ=rail ਕੈਸ਼=cash ਸਪੋਰਟਸ=sports
+ਐਜੂਕੇਸ਼ਨ=education ਪੀਜ਼ਾ=pizza ਰੂਮ=room ਰਿਫੰਡ=refund ਕਿਲੋਮੀਟਰ=kilometer ਮਸ਼ੀਨ=machine
+ਗੈਸ=gas ਸਾਈਕਲ=cycle ਫੋਟੋਗ੍ਰਾਫੀ=photography ਲੇਟ=late ਕੋਰਸ=course ਮੈਡੀਕਲ=medical ਲਾਈਫ=life
+ਅਮੈਰੀਕਾ=America ਏਜੰਸੀ=agency ਵੇਟ=wait ਫਸਟ=first ਨੌਲੇਜ=knowledge ਰੋਲ=role ਕੈਮਰਾ=camera
+ਸ਼ੋਅ=show ਅਮਰੀਕਾ=america ਨਿਊਜ਼=news ਰੇਲਵੇ=railway ਟਰੈਵਲ=travel ਕਲੱਬ=club

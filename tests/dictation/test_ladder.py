@@ -2,7 +2,16 @@ import json
 
 import pytest
 
-from src.dictation.catalog import LANGUAGES, MODELS, SPOKEN, ladder, resolve
+from src.dictation.catalog import (
+    FIRST,
+    LANGUAGES,
+    MODELS,
+    SPOKEN,
+    has_scripts,
+    label,
+    ladder,
+    resolve,
+)
 from src.dictation.hardware import Hardware
 from src.dictation.ladder import DAY, Ladder, time_limit
 
@@ -48,11 +57,23 @@ def test_catalogue_is_consistent():
     assert all(s in LANGUAGES for s in SPOKEN)
 
 
-@pytest.mark.parametrize("language", ["gujarati", "kannada", "tamil", "bengali"])
+@pytest.mark.parametrize(
+    "language", [*FIRST[5:], "telugu", "malayalam", "punjabi", "konkani", "nepali", "sanskrit"]
+)
 def test_newer_languages_handle_english_unless_in_their_own_script(language):
     latin, own = LANGUAGES[resolve(language)], LANGUAGES[resolve(language, "devanagari")]
     assert latin.latin and not own.latin
     assert latin.ladder == (f"{own.ladder[0]}-english",)
+
+
+def test_languages_without_latin_letters_or_with_a_borrowed_model():
+    assert [name for name in SPOKEN if not has_scripts(name)] == [
+        "english", "bodo", "manipuri", "sindhi", "santali", "dogri", "kashmiri",
+    ]  # fmt: skip
+    assert resolve("dogri") == "dogri" and label("dogri") == "Dogri (experimental)"
+    urdu = LANGUAGES[resolve("urdu")]
+    assert urdu.latin and urdu.code == "hi" and urdu.ladder == ("indic-hi-english",)
+    assert LANGUAGES[resolve("urdu", "devanagari")].ladder == ("indic-ur",)
 
 
 def test_starts_on_the_lightest_model(make):

@@ -21,7 +21,16 @@ import psutil
 
 from src.dictation import hardware, microphone_test, settings as paths
 from src.dictation.audio import RATE, Microphone, save_wav
-from src.dictation.catalog import LANGUAGES, PRACTISED, SPOKEN, ModelSpec, resolve
+from src.dictation.catalog import (
+    FIRST,
+    LANGUAGES,
+    PRACTISED,
+    SPOKEN,
+    ModelSpec,
+    has_scripts,
+    label,
+    resolve,
+)
 from src.dictation.commands import (
     HELP,
     available,
@@ -373,7 +382,7 @@ class App:
 
         def language(choice: str):
             return item(
-                LANGUAGES[choice].name,
+                label(choice),
                 lambda: self._change(language=choice),
                 checked=lambda _: self.settings.language == choice,
                 radio=True,
@@ -391,8 +400,11 @@ class App:
         yield item(f"Model: {self.ladder.current(self.language).name}", None, enabled=False)
         yield item(f"Version: {self.version}", None, enabled=False)
         yield menu.SEPARATOR
-        for choice in SPOKEN:
+        for choice in FIRST:
             yield language(choice)
+        if self.settings.language not in FIRST:
+            yield language(self.settings.language)
+        yield item("More languages", menu(*map(language, SPOKEN[len(FIRST) :])))
         yield item(
             f"Write {LANGUAGES[self.settings.language].name} in "
             f"{LANGUAGES[self.settings.language].script}",
@@ -400,7 +412,7 @@ class App:
                 script="latin" if self.settings.script == "devanagari" else "devanagari"
             ),
             checked=lambda _: self.settings.script == "devanagari",
-            visible=self.settings.language != "english",
+            visible=has_scripts(self.settings.language),
         )
         yield menu.SEPARATOR
         keys = readable(self.settings.hotkey)

@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Indian English, Hindi, Marathi, Hinglish and Minglish, each with its own set of models
 - Gujarati, Kannada and Tamil, in Latin letters or their own scripts, with English mixed in
 - Bengali, in Latin letters or its own script
+- Telugu, Malayalam, Punjabi, Konkani, Urdu, Nepali, Odia, Assamese, Sanskrit and Maithili, in
+  Latin letters or their own scripts, and Bodo, Manipuri, Sindhi, Santali, Dogri and Kashmiri in
+  their own scripts. Five of them are marked experimental
 - A window for practising Bengali, Marathi and Tamil phrases: listen, repeat, and see which words
   were recognised, with a way to report marks that are wrong
 - Marathi words such as "हवं" and "होतं" keep their last vowel in Latin letters: "hava", "hota"
