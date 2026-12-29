@@ -20,6 +20,7 @@ LOOK_EVERY = RATE // 10  # samples between looks at new sound
 TYPE_EVERY = 0.6  # the same, when they are also pasted: a word needs two readings for that
 TYPE_SHARE = 0.5  # and with more of the processor, as little is left to do at the end
 WORDS_EVERY = 1.0  # seconds between updates of the words on screen
+FIRST_WORDS = 0.5  # seconds of sound before the first of them
 SHARE = 0.25  # the most of the time that updates may take, as the final text waits for them
 
 
@@ -65,6 +66,13 @@ def with_more_quiet(audio: np.ndarray, spoken: int) -> np.ndarray:
     if missing <= 0 or len(quiet) < FRAME:
         return audio
     return np.concatenate([audio, np.resize(quiet, missing)])
+
+
+def sounding_for(audio: np.ndarray) -> float:
+    """Seconds from the first sound to the last."""
+    levels = loudness(audio)
+    loud = np.flatnonzero(levels > soft_level(levels)) if len(levels) else levels
+    return (int(loud[-1]) + 1 - int(loud[0])) * FRAME / RATE if len(loud) else 0.0
 
 
 def quiet_for(audio: np.ndarray) -> float:

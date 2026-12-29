@@ -243,6 +243,7 @@ Change one with `python -m src.dictation set NAME VALUE`, then restart Locivox.
 | `voice_commands` | `off` | Obey instructions such as "switch to Tamil" |
 | `paste_sooner` | `off` | Experiment: read speech during pauses. See below |
 | `paste_phrases` | `off` | Experiment: paste while you speak. Needs `mode` to be `toggle` |
+| `words_at_cursor` | `off` | Experiment: show words at the text cursor until they are pasted |
 | `live_words` | `off` | Experiment: show the words while you speak. See below |
 | `microphone` | system default | Part of a name from `python -m src.dictation microphones` |
 | `models_dir` | app data | Where models are kept |
@@ -268,6 +269,10 @@ Locivox works as it did before, with the same models.
   less often if it is slow, and shows the words in the status window. White words are settled and
   grey ones may change. They are not typed into your document from there. There is no status
   window on macOS, so this does nothing there.
+- **Show the words at my cursor.** The grey words appear where they are about to be pasted, and go
+  away once they are, so that they and your text read as one line. This turns on *Paste while I
+  speak* and *Show the words while I speak*, which it needs. Windows only. Some programs do not
+  say where their text cursor is. There, the words stay in the status window.
 - **Copy how long the last dictations took.** This splits each wait into listening on,
   recognising and pasting. It holds no text.
 

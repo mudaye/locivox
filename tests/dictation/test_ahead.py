@@ -9,11 +9,13 @@ import pytest
 
 from src.dictation import ahead, live_models
 from src.dictation.audio import RATE
+from src.dictation.caret import Watcher, sensible
 from src.dictation.catalog import MODELS
 from src.dictation.clips import Clip
 from src.dictation.commands import may_become_one
 from src.dictation.keyboard import Paster
 from src.dictation.live_models import LIVE, Score, measure, verdict
+from src.dictation.overlay import beside
 from src.dictation.settings import Settings
 from tests.dictation.test_audio import noise, speech
 from tests.dictation.test_dictation import world  # noqa: F401
@@ -220,6 +222,59 @@ def test_a_command_in_the_middle_changes_the_language(world):  # noqa: F811
     world.dictation.wait()
     assert " ".join(typed + world.pasted) == "ek don teen"
     assert world.dictation.last.language == "marathi" and world.states[-1] == "ready"
+
+
+def test_only_words_still_to_come_are_shown(world):  # noqa: F811
+    shown = []
+    typed = phrases(world)
+    world.says["parakeet-small"] = "one two three four."
+    world.dictation.on_words = lambda settled, rest: shown.append((settled, rest))
+    world.dictation.only_new_words = True
+    slowly(world, speech(3), noise(1))
+    assert shown[0] == ("", "one two three four.") and ("", "four.") in shown
+    assert typed == ["one two three", "four."] and shown[-1] == ("", "")
+
+
+def test_the_first_words_come_before_a_second_has_passed(world):  # noqa: F811
+    world.dictation.on_words = lambda settled, rest: None
+    slowly(world, noise(0.5), speech(3))
+    world.calls.clear()
+    world.dictation.start("english")
+    world.microphone.say(np.concatenate([noise(0.5), speech(0.7)]))
+    world.dictation.wait()
+    world.dictation.cancel()
+    assert len(world.calls) == 1 and world.calls[0][2] < 1.4
+
+
+def test_words_go_beside_the_cursor_or_below_it():
+    assert beside(100, 50, 20, 200, 24, 1920, 3) == (103, 48)
+    assert beside(1850, 50, 20, 200, 24, 1920, 3) == (1720, 73)
+    assert beside(-500, 50, 20, 200, 24, 1920, 3) == (-497, 48)
+
+
+def test_the_cursor_is_only_looked_for_while_wanted():
+    looks = []
+
+    def look():
+        looks.append(1)
+        if len(looks) == 2:
+            raise OSError("the program closed")
+        return (1, 2, 20)
+
+    watcher = Watcher(look)
+    time.sleep(0.15)
+    assert not looks and watcher.place is None
+    watcher.want(True)
+    time.sleep(0.4)
+    assert len(looks) > 2 and watcher.place == (1, 2, 20)
+    watcher.want(False)
+    time.sleep(0.15)
+    assert watcher.place is None
+
+
+def test_places_that_make_no_sense_are_ignored():
+    assert sensible(0, 0, 20) is None and sensible(5, 5, 0) is None
+    assert sensible(5, 5, 20) == (5, 5, 20)
 
 
 def test_a_possible_command_is_not_typed(world):  # noqa: F811

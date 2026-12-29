@@ -16,6 +16,8 @@ import sys
 import threading
 from typing import Optional
 
+from src.dictation.caret import Watcher
+
 logger = logging.getLogger("locivox.dictation.overlay")
 
 
@@ -52,9 +54,12 @@ class Overlay:
     def level(self, loudness: float) -> None:
         self._messages.put({"level": round(loudness, 4)})
 
-    def words(self, settled: str, rest: str) -> None:
-        """What was heard so far, under the line of text, until the next one is shown."""
-        self._messages.put({"settled": settled, "rest": rest})
+    def words(self, settled: str, rest: str, at_cursor: bool = False) -> None:
+        """
+        What was heard so far, under the line of text, until the next one is shown. Or at the
+        text cursor of the program in front, if that can be found.
+        """
+        self._messages.put({"settled": settled, "rest": rest, "at_cursor": at_cursor})
 
     def hide(self) -> None:
         self._messages.put({"hide": True})
@@ -79,10 +84,21 @@ class Overlay:
 BACK, FRONT, DIM = "#202124", "#f1f3f4", "#5f6368"
 BARS = 5
 SOFT = "#9aa0a6"  # for words that may still change
+MOST_COMING = 12  # at the cursor, where a long line would be in the way
 MOST_WORDS = 30  # about three lines
 
 
+def beside(left: int, top: int, height: int, width: int, tall: int, screen: int, gap: int):
+    """Where words go: on the same line, after the cursor, or below it if they do not fit."""
+    # Below 0 is a second screen, to the left of the main one.
+    if left < 0 or left + gap + width <= screen:
+        return left + gap, top + (height - tall) // 2
+    return max(0, screen - width), top + height + gap
+
+
 class _Window:
+    under = True  # words are shown under the line of text, not at the cursor
+
     def __init__(self) -> None:
         if sys.platform == "win32":
             import ctypes
@@ -132,6 +148,14 @@ class _Window:
             highlightthickness=0,
         )
         self.words.tag_configure("rest", foreground=SOFT)
+        self.coming = tk.Toplevel(self.root, bg=BACK)  # the words at the cursor
+        self.coming.withdraw()
+        self.coming.overrideredirect(True)
+        self.coming.attributes("-topmost", True, "-alpha", 0.9)
+        self.coming_label = tk.Label(self.coming, bg=BACK, fg=SOFT, font=self.label.cget("font"))
+        self.coming_label.pack(padx=self._px(6), pady=self._px(1))
+        self.coming_text = ""
+        self.caret = Watcher()
         self.levels = [0.0] * BARS
         self.hiding: Optional[str] = None
         self.incoming: "queue.Queue[Optional[dict]]" = queue.Queue()
@@ -139,7 +163,7 @@ class _Window:
     def _px(self, size: float) -> int:
         return round(size * self.unit)
 
-    def _never_take_focus(self) -> None:
+    def _never_take_focus(self, of=None) -> None:
         """Text is pasted into the app in front, so this window must never be it."""
         if sys.platform != "win32":
             return
@@ -147,7 +171,8 @@ class _Window:
 
         user32 = ctypes.windll.user32
         user32.GetAncestor.restype = ctypes.c_void_p
-        window = ctypes.c_void_p(user32.GetAncestor(ctypes.c_void_p(self.root.winfo_id()), 2))
+        inner = (of or self.root).winfo_id()
+        window = ctypes.c_void_p(user32.GetAncestor(ctypes.c_void_p(inner), 2))
         extended, click_through, no_activate = -20, 0x20, 0x8000000
         style = user32.GetWindowLongW(window, extended)
         user32.SetWindowLongW(window, extended, style | click_through | no_activate)
@@ -172,6 +197,7 @@ class _Window:
                 self.root.destroy()
                 return
             self._handle(message)
+        self._place_coming()
         self.root.after(50, self._poll)
 
     def _handle(self, message: dict) -> None:
@@ -180,8 +206,13 @@ class _Window:
             self._draw_levels()
             return
         if "settled" in message:
-            self._show_words(message["settled"], message["rest"])
+            self.coming_text = message["rest"] if message["at_cursor"] else ""
+            self.caret.want(message["at_cursor"])
+            self.under = not message["at_cursor"] or self.caret.place is None
+            self._show_words(message["settled"], message["rest"] if self.under else "")
             return
+        self.coming_text = ""  # any other message means that these words are done with
+        self.caret.want(False)
         if self.hiding:
             self.root.after_cancel(self.hiding)
             self.hiding = None
@@ -201,7 +232,34 @@ class _Window:
         if message["seconds"]:
             self.hiding = self.root.after(int(message["seconds"] * 1000), self._hide)
 
+    def _place_coming(self) -> None:
+        """Follow the text cursor, which moves on with each paste."""
+        place = self.caret.place
+        if not self.coming_text or place is None:
+            if self.coming.winfo_viewable():
+                self.coming.withdraw()
+            if self.coming_text and not self.under:  # the cursor was lost: use the usual place
+                self.under = True
+                self._show_words("", self.coming_text)
+            return
+        if self.under:  # they are not to be seen twice
+            self.under = False
+            self._show_words("", "")
+        left, top, height = place
+        self.coming_label.configure(text=" ".join(self.coming_text.split()[-MOST_COMING:]))
+        self.coming.update_idletasks()
+        width, tall = self.coming.winfo_reqwidth(), self.coming.winfo_reqheight()
+        x, y = beside(left, top, height, width, tall, self.root.winfo_vrootwidth(), self._px(3))
+        self.coming.geometry(f"{width}x{tall}{x:+d}{y:+d}")
+        if not self.coming.winfo_viewable():
+            self.coming.deiconify()
+            self._never_take_focus(self.coming)
+
     def _show_words(self, settled: str, rest: str) -> None:
+        if not settled and not rest:
+            self.words.grid_remove()
+            self._place()
+            return
         new = rest.split()[-MOST_WORDS:]
         old = settled.split()
         kept = old[max(0, len(old) - (MOST_WORDS - len(new))) :]

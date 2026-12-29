@@ -445,6 +445,11 @@ class App:
                     checked=lambda _: self.settings.live_words,
                 ),
                 item(
+                    "Show the words at my cursor, until they are pasted there",
+                    self._switch_at_cursor,
+                    checked=lambda _: self._at_cursor,
+                ),
+                item(
                     "Copy how long the last dictations took",
                     self._copy_timings,
                     enabled=bool(self.dictation.timings),
@@ -494,10 +499,26 @@ class App:
 
     def _set_experiments(self) -> None:
         self.dictation.paste_sooner = self.settings.paste_sooner
-        self.dictation.on_words = self.overlay.words if self.settings.live_words else None
+        self.dictation.on_words = self._show_words if self.settings.live_words else None
         # Not in "hold" mode: with Ctrl and Win held down, pasting would be another shortcut.
         phrases = self.settings.paste_phrases and self.settings.mode == "toggle"
         self.dictation.paste_phrase = self._paste_phrase if phrases else None
+        self.dictation.only_new_words = phrases and self.settings.words_at_cursor
+
+    def _show_words(self, settled: str, rest: str) -> None:
+        self.overlay.words(settled, rest, self.dictation.only_new_words)
+
+    @property
+    def _at_cursor(self) -> bool:
+        return self.dictation.only_new_words and self.dictation.on_words is not None
+
+    def _switch_at_cursor(self) -> None:
+        if self._at_cursor:
+            self._change(words_at_cursor="off")
+        else:  # it is about words on their way into another program, so it needs both
+            self._change(
+                words_at_cursor="on", live_words="on", paste_phrases="on", mode="toggle"
+            )
 
     def _paste_phrase(self, text: str) -> bool:
         if self.hotkey:

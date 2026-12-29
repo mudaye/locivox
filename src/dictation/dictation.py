@@ -129,6 +129,7 @@ class Dictation:
         # Three experiments. While they are off, speech is read only at long pauses and the end.
         self.paste_sooner = False
         self.on_words: Optional[Callable[[str, str], None]] = None  # settled, and may change
+        self.only_new_words = False  # give `on_words` just those that were not pasted yet
         # Pastes words while the recording goes on. Returns False if that is not possible now.
         self.paste_phrase: Optional[Callable[[str], bool]] = None
         # Where the time went in recent dictations. Holds no text.
@@ -366,10 +367,12 @@ class Dictation:
         if take is not self._take:
             return  # the key was released, so `_finish` pastes the rest
         if self._phrase_is_command(take, audio, heard):
+            self._show_coming(take, [])
             return
         rest = self._rest(take)
         if not rest or self.paste_phrase(" ".join(rest)):
             self._typed(take, rest)
+            self._show_coming(take, [])
 
     def _typed(self, take: _Take, rest: List[str]) -> None:
         phrase = " ".join(take.out + rest)
@@ -421,7 +424,7 @@ class Dictation:
             return  # nothing was said since
         early = self.paste_sooner or self.paste_phrase is not None
         paused = early and quiet >= ahead.PAUSE * RATE
-        enough = len(audio) >= ahead.WORDS_EVERY * RATE or number
+        enough = number or take.words or ahead.sounding_for(audio) >= ahead.FIRST_WORDS
         live = self.on_words is not None or self.paste_phrase is not None
         due = live and enough and self.clock() >= take.next_words
         if (paused or due) and has_speech(audio):
@@ -466,9 +469,17 @@ class Dictation:
         settled, rest = ahead.agreed(take.words, words)
         safe, take.words = ahead.safe(take.words, words), words
         before = " ".join([*take.typed, self._clean(take, take.texts[take.typed_from :])])
-        if take is self._take and self.on_words is not None:  # not after the key was released
+        coming = self.only_new_words and self.paste_phrase is not None
+        if take is self._take and self.on_words is not None and not coming:  # not once released
             self.on_words(f"{before} {settled}".strip(), rest)
         self._type_settled(take, safe)
+        if coming:
+            waiting = self._clean(take, take.texts[take.typed_from :]).split()
+            self._show_coming(take, ahead.after(take.out, waiting + words))
+
+    def _show_coming(self, take: _Take, words: List[str]) -> None:
+        if take is self._take and self.on_words is not None and self.only_new_words:
+            self.on_words("", " ".join(words))
 
     def _segment(self, take: _Take, audio: np.ndarray, number: int) -> None:
         reading, take.reading = take.reading, None
