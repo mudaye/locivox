@@ -6,7 +6,7 @@ the person turns them on: pasting sooner, and showing the words while they are s
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 import numpy as np
 
@@ -15,6 +15,9 @@ from src.dictation.audio import FRAME, RATE, loudness, soft_level
 PAUSE = 0.2  # seconds of quiet that make it worth reading what there is
 SETTLED = 0.35  # seconds of quiet after which no late last word is expected
 GAP = 0.2  # seconds of quiet that set an instruction apart from the words before it
+JOINT = int(0.9 * RATE)  # the most samples of quiet between two phrases that are read together
+LONGEST_BEFORE = 8.0  # seconds of the first of them
+ENOUGH_AFTER = 1.2  # seconds of the second that show whether a sentence goes on
 PHRASE = 0.6  # seconds of quiet that end a phrase, which can then be pasted
 SHORTEST_PHRASE = 2.0  # seconds; anything less waits for more, as models need some context
 LOOK_EVERY = RATE // 10  # samples between looks at new sound
@@ -118,6 +121,38 @@ def after(typed: List[str], words: List[str]) -> List[str]:
         for j, word in enumerate(map(_plain, words), 1):
             corner, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, corner + (was != word))
     return words[min(range(len(row)), key=lambda j: (row[j], abs(j - len(typed)))) :]
+
+
+def across(before: np.ndarray, now: np.ndarray) -> np.ndarray:
+    """The end of one phrase and the start of the next, with a pause that is never long."""
+    end = end_of_sound(before)
+    if end > LONGEST_BEFORE * RATE:
+        starts = [gap for gap in after_gaps(before[:end]) if end - gap >= LONGEST_BEFORE * RATE / 2]
+        before, end = before[starts[0] if starts else 0 :], end - (starts[0] if starts else 0)
+    levels = loudness(now)
+    loud = np.flatnonzero(levels > soft_level(levels)) if len(levels) else levels
+    start = int(loud[0]) * FRAME if len(loud) else 0
+    before = before[: end + JOINT // 2]
+    return np.concatenate([before, now[max(0, start - (JOINT - len(before) + end)) :]])
+
+
+def mark_after(before: List[str], words: List[str]) -> Optional[str]:
+    """
+    What follows the last of `before` in `words`, which go on after them: a full stop, a
+    comma, or nothing. None if those words cannot be found again.
+    """
+    last = [_plain(word) for word in before[-4:]]
+    now = [_plain(word) for word in words]
+    best, found = 0.5, None
+    for i in range(1, len(now)):  # the last one has nothing after it
+        some = now[max(0, i - len(last)) : i]
+        alike = sum(a == b for a, b in zip(reversed(last), reversed(some))) / len(last)
+        if alike > best or (alike == best and last[-1] == now[i - 1]):
+            best, found = alike, i
+    if found is None:
+        return None
+    mark = words[found - 1][-1]
+    return mark if mark in ".?!," else ""
 
 
 def _plain(word: str) -> str:

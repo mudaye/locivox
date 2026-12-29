@@ -12,7 +12,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
-from typing import Callable, Deque, Dict, List, Optional
+from typing import Callable, Deque, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -23,7 +23,7 @@ from src.dictation.commands import HINTS, LONGEST, may_become_one, switch_starts
 from src.dictation.ladder import Ladder
 from src.dictation.latin import go_on, in_latin, tidy
 from src.dictation.store import ModelStore
-from src.dictation.text import Vocabulary
+from src.dictation.text import Vocabulary, clean
 
 logger = logging.getLogger("locivox.dictation")
 
@@ -76,6 +76,10 @@ class _Take:
         self.out: List[str] = []  # words already pasted of the phrase being spoken
         self.obeyed = False  # an instruction was given in the middle of the recording
         self.typed_from = 0  # how many of `texts` those were
+        # A full stop that waits for the next words, as the sound and language before it, and
+        # then what to paste in front of those words.
+        self.held: Optional[Tuple[np.ndarray, str]] = None
+        self.lead = ""
         # For the experiments, which read speech before it is finished.
         self.segments = 0  # already handed over
         self.reading: Optional[ahead.Reading] = None
@@ -133,7 +137,7 @@ class Dictation:
         self.on_words: Optional[Callable[[str, str], None]] = None  # settled, and may change
         self.only_new_words = False  # give `on_words` just those that were not pasted yet
         # Pastes words while the recording goes on. Returns False if that is not possible now.
-        self.paste_phrase: Optional[Callable[[str], bool]] = None
+        self.paste_phrase: Optional[Callable[[str, bool], bool]] = None
         # Where the time went in recent dictations. Holds no text.
         self.timings: Deque[str] = deque(maxlen=20)
         self._take: Optional[_Take] = None
@@ -357,26 +361,61 @@ class Dictation:
         """Paste the words that will not change any more, in the middle of a phrase."""
         if take is not self._take or self.paste_phrase is None or take.typed_from < len(take.texts):
             return  # released, or an earlier phrase could not be pasted yet
+        if take.held is not None:
+            return
         if self.on_command is not None:
             latin = in_latin(" ".join(safe), LANGUAGES[take.language].code)
             if not take.out and may_become_one(latin):
                 return
             safe = safe[: self._switch_starts(take, safe)]
         new = ahead.after(take.out, safe) if len(safe) >= len(take.out) else []
-        if new and self.paste_phrase(" ".join(new)):
+        if new and self._put(take, new):
             take.out += new
+
+    def _put(self, take: _Take, words: List[str], space: bool = True) -> bool:
+        if not self.paste_phrase(take.lead + " ".join(words), space):
+            return False
+        take.lead = ""
+        return True
+
+    def _decide(self, take: _Take, audio: Optional[np.ndarray] = None) -> None:
+        """
+        A model that hears a phrase alone ends it with a full stop, also where the person only
+        stopped to think. Hearing the next words with it shows which it was. Without `audio`,
+        the full stop stays.
+        """
+        if take.held is None:
+            return
+        (before, language), take.held = take.held, None
+        said = take.typed[-1]
+        mark = said[-1]
+        if audio is not None and language == take.language:
+            text = self._engine.transcribe(
+                level_out(ahead.across(before, audio)), LANGUAGES[language], self.vocabulary.names
+            )
+            found = ahead.mark_after(said.split(), clean(text).split())
+            mark = mark if found is None else found
+        take.typed[-1] = said.rstrip(".?!") + mark
+        take.lead = f"{mark} "
 
     def _type_phrase(self, take: _Take, audio: np.ndarray, heard: str) -> None:
         """Paste what is left of a phrase that has ended, unless it was an instruction."""
         if take is not self._take:
             return  # the key was released, so `_finish` pastes the rest
         if self._phrase_is_command(take, audio, heard):
+            self._decide(take)
             self._show_coming(take, [])
             return
         self._obey_the_end(take, audio, released=False)
+        if take.typed_from < len(take.texts):
+            self._decide(take, audio)
         rest = self._rest(take)
-        if not rest or self.paste_phrase(" ".join(rest)):
+        ends = bool(rest) and rest[-1][-1] in ".?!" and len(rest[-1]) > 1
+        shown = [*rest[:-1], rest[-1].rstrip(".?!")] if ends else rest
+        if not rest or self._put(take, shown, space=not ends):
             self._typed(take, rest)
+            if ends:
+                take.held = audio, take.language
             self._show_coming(take, [])
 
     def _typed(self, take: _Take, rest: List[str]) -> None:
@@ -490,6 +529,8 @@ class Dictation:
             )
             reading = ahead.Reading(number, len(audio), spoken, text)
             if self.on_words is not None or self.paste_phrase is not None:
+                if len(text.split()) > 2 and ahead.sounding_for(audio) >= ahead.ENOUGH_AFTER:
+                    self._decide(take, audio)
                 self._use_words(take, text)
                 typing = self.paste_phrase is not None
                 share = ahead.TYPE_SHARE if typing else ahead.SHARE
@@ -558,6 +599,7 @@ class Dictation:
         last = take.segmenter.finish()
         self._segment(take, last, take.segments)
         if by_phrase and self._phrase_is_command(take, last, heard):
+            self._end_sentence(take)
             return
         if self.paste_phrase is not None:
             self._obey_the_end(take, last, released=True)
@@ -565,7 +607,11 @@ class Dictation:
         if already_speaking(self.last_audio):
             logger.info("Speech had already begun when the recording started")
             self.early_starts += 1
+        if self._clean(take, take.texts[take.typed_from :]):
+            self._decide(take, last)
         rest = " ".join(self._rest(take))
+        if not rest:
+            self._end_sentence(take)
         text = " ".join([*take.typed, *take.out, rest]).strip()
         if not text and take.obeyed:
             self.on_state("ready")
@@ -577,7 +623,7 @@ class Dictation:
         if not by_phrase and self._is_command(take, text):
             return
         ready = self.clock()
-        pasted = self.deliver(rest) if rest else True
+        pasted = self.deliver(take.lead + rest) if rest else True
         took = self.clock() - take.released_at
         audio = self.last_audio
         self.last = Result(take.language, text, audio, took, pasted)
@@ -598,6 +644,12 @@ class Dictation:
         if lower is not None:
             self.notify(f"That was too slow, so I switched to {lower.name}.")
             self.prepare(take.language)
+
+    def _end_sentence(self, take: _Take) -> None:
+        """Paste a full stop that was still waiting."""
+        self._decide(take)
+        if take.lead.strip() and self.paste_phrase is not None:
+            self._put(take, [], space=False)
 
     def _note_timing(self, take: _Take, seconds: float, took: float, ready: float) -> None:
         on = [n for n, yes in (("sooner", self.paste_sooner), ("words", self.on_words),

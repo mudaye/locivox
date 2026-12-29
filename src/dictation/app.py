@@ -520,13 +520,13 @@ class App:
                 words_at_cursor="on", live_words="on", paste_phrases="on", mode="toggle"
             )
 
-    def _paste_phrase(self, text: str) -> bool:
+    def _paste_phrase(self, text: str, space: bool = True) -> bool:
         if self.hotkey:
             self.hotkey.wait_until_released()
             if self.hotkey.chord.down & self.hotkey.chord.keys:
                 return False  # it is pasted with the next phrase
         self._unsure = []  # none of that was an instruction
-        return self.paster.paste(text + " ")
+        return self.paster.paste(text + " " if space else text)
 
     def _switch_phrases(self) -> None:
         if self.settings.paste_phrases and self.settings.mode == "toggle":

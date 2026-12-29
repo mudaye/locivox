@@ -126,8 +126,14 @@ def test_commands_are_heard_in_a_pause_too(world):  # noqa: F811
 
 
 def phrases(world, **options):  # noqa: F811
+    """What is pasted while speaking, without the spaces between."""
     typed = []
-    world.dictation.paste_phrase = lambda text: typed.append(text) or options.get("works", True)
+
+    def paste(text, space):
+        typed.append(text)
+        return options.get("works", True)
+
+    world.dictation.paste_phrase = paste
     return typed
 
 
@@ -273,9 +279,58 @@ def test_a_switch_right_after_other_words(world, gap, obeyed, release):  # noqa:
         dictation.wait()
     dictation.stop()
     dictation.wait()
-    text = " ".join(typed + world.pasted)
+    text = " ".join(typed + world.pasted).replace(" . ", ".")
     assert text == "one two three" + ("" if obeyed else " switch to Tamil.")
     assert bool(asked) == obeyed
+
+
+@pytest.mark.parametrize(
+    "together, expected",
+    [
+        ("We went. There it was.", "We went. There it was."),
+        ("We went there it was.", "We went there it was."),
+        ("We went, there it was.", "We went, there it was."),
+        ("Something else entirely here.", "We went. There it was."),
+    ],
+)
+@pytest.mark.parametrize("release", [False, True])
+def test_a_full_stop_waits_for_the_next_words(world, together, expected, release):  # noqa: F811
+    pasted, heard = [], []
+    dictation = world.dictation
+
+    class Model:
+        def transcribe(self, audio, language, names=()):
+            heard.append(round(len(audio) / RATE, 1))
+            parts = len(np.flatnonzero(np.diff(np.flatnonzero(np.abs(audio) > 0.05)) > RATE // 2))
+            return together if parts else said[0]
+
+    said = ["We went."]
+    dictation.create = lambda *a: Model()
+    dictation.paste_phrase = lambda text, space: pasted.append(text + " " * space) or True
+    dictation.deliver = lambda text: pasted.append(text + " ") or True
+    dictation.prepare("english")
+    dictation.wait()
+    dictation.start("english")
+
+    def say(*sounds):
+        everything = np.concatenate(sounds)
+        for i in range(0, len(everything), 800):
+            world.microphone.say(everything[i : i + 800])
+            dictation.wait()
+
+    say(speech(3), noise(1))
+    assert "".join(pasted) == "We went"
+    said[0] = "There it was."
+    say(speech(2.3), noise(0.1 if release else 1))
+    dictation.stop()
+    dictation.wait()
+    assert "".join(pasted) == expected + " " and dictation.last.text == expected
+
+
+def test_marks_are_found_by_the_words_before_them():
+    assert ahead.mark_after("a b c d.".split(), "x b c d so it".split()) == ""
+    assert ahead.mark_after("c d.".split(), "c d? So".split()) == "?"
+    assert ahead.mark_after("c d.".split(), "e f g".split()) is None
 
 
 def test_a_pause_within_a_sentence_leaves_no_capital(world):  # noqa: F811
@@ -293,7 +348,7 @@ def test_only_words_still_to_come_are_shown(world):  # noqa: F811
     world.dictation.only_new_words = True
     slowly(world, speech(3), noise(1))
     assert shown[0] == ("", "one two three four.") and ("", "four.") in shown
-    assert typed == ["one two three", "four."] and shown[-1] == ("", "")
+    assert typed == ["one two three", "four", ". "] and shown[-1] == ("", "")
 
 
 def test_the_first_words_come_before_a_second_has_passed(world):  # noqa: F811
