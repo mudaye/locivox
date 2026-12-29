@@ -3,8 +3,9 @@ Spoken instructions to Locivox itself, such as "switch to Tamil".
 
 They are always English, and always heard by an English model, whichever language is
 being dictated. A dictation is an instruction only if all of it is one, so "we should
-switch to Tamil" is typed as usual. What people might well dictate word for word, such
-as "what are the settings?", also has to start with "Locivox".
+switch to Tamil" is typed as usual. They may start with "Locivox", but only the few that
+people might well dictate word for word, such as "write in Hindi", have to: many cannot
+say the name so that a model hears it. For the rest, "type that" brings the words back.
 """
 
 from __future__ import annotations
@@ -18,15 +19,16 @@ from src.dictation.catalog import LANGUAGES, SPOKEN, resolve
 from src.dictation.settings import Settings
 from src.dictation.text import sound
 
-LONGEST = 6.0  # seconds; no instruction takes longer to say
+LONGEST = 8.0  # seconds; time to say it twice
 # Words for the English model to expect.
 HINTS = ("English", "Hindi", "Marathi", "Hinglish", "Gujarati", "Kannada", "Tamil")
 
 
 @dataclass(frozen=True)
 class Command:
-    kind: str  # change | undo | settings | help
+    kind: str  # change | undo | type | settings | help | missing
     changes: Dict[str, str] = field(default_factory=dict)  # setting -> new value
+    language: str = ""  # the one asked for, if it is missing
 
 
 # The models hear "Hinglish" and "Minglish" as "English", so those have other names too.
@@ -53,6 +55,23 @@ _LANGUAGE_NAMES = {
 }
 
 
+# Languages that people may ask for, to be told that they are not there.
+_MISSING = (
+    "malayalam telugu bengali bangla punjabi urdu odia assamese sanskrit nepali konkani "
+    "kashmiri sindhi bhojpuri spanish french german arabic chinese japanese korean russian "
+    "portuguese italian"
+).split()
+
+
+def _alike(heard: str, name: str) -> float:
+    return difflib.SequenceMatcher(None, sound(heard), sound(name), False).ratio()
+
+
+def _missing(words: str) -> str:
+    best = max(_MISSING, key=lambda name: _alike(words, name))
+    return best.capitalize() if _alike(words, best) >= 0.8 else ""
+
+
 def _language(words: str) -> Optional[str]:
     if words in _LANGUAGE_NAMES:
         return _LANGUAGE_NAMES[words]
@@ -61,7 +80,7 @@ def _language(words: str) -> Optional[str]:
         return None
     heard = sound(mixed[2])
     scores = {
-        name: difflib.SequenceMatcher(None, heard, sound(name), False).ratio()
+        name: _alike(mixed[2], name)
         for name in SPOKEN
         if heard[:1] == sound(name)[:1]
     }
@@ -75,98 +94,125 @@ def _language(words: str) -> Optional[str]:
 
 def _is_locivox(words: str) -> bool:
     """The name is misheard differently each time: "Lo Civics", "Lizzie Vox", "Losbox"."""
-    heard, name = sound(words), sound("Locivox")
-    return difflib.SequenceMatcher(None, heard, name, False).ratio() >= 0.62
+    return words == "muslims" or _alike(words, "Locivox") >= 0.62
+
+
+def _is_devanagari(words: str) -> bool:
+    """Heard as "dernagri" or "Dave Noggery", and never once as itself."""
+    heard = sound(words)
+    return heard[:1] == "d" and "g" in heard and _alike(words, "Devanagari") >= 0.6
 
 
 _SWITCH = re.compile(
-    r"(?:(?:s?witch|switched|twitch|change|changed) to|(?:\w+ )?(?:the |my )?language to) (.+)"
+    r"(?:(?:\w+ )?(?:the |my )?language to|(?:change|changed) to"
+    r"|(?:s?witch|switched|twitch) (?:to|the|too|two)) (.+)"
 )
 _SWITCH_NAMED = re.compile(
     r"(?:write in|type in|speak|speak in|use|listen for|listen to|listen in) (.+)"
 )
-_SCRIPT = re.compile(r"(?:\w+ in|use|switch to|change to) (.+?) (?:script|letters|alphabet)")
+_WRITE = r"(?:\w+ ){0,2}(?:write|right|wright|white|fight|byte|bite|type) (?:in|into|and)"
+_SCRIPT = re.compile(rf"(?:{_WRITE}|use|switch to|change to) (.+?) (?:script|letters|alphabet)")
+_WRITE_IN = re.compile(rf"{_WRITE} (.+)")
 _LATIN = ("latin", "roman", "english", "the latin", "the english", "the roman")
-_OWN = ("its own", "their own", "the original", "original", "native", "the native", "own")
+_OWN = (
+    "its own|is own|it is own|their own|the original|original|native|the native|own"
+    "|school|its cool"  # both are "its own", misheard
+).split("|")
 _UNDO = re.compile(r"(?:undo|undue|and do|i do)(?: that| it)?|(?:go|switch|change) (?:it )?back")
+_TYPE = re.compile(r"(?:just )?type (?:it|that|this)")
 _OFF = re.compile(r"(?:turn|turned|switch|switched) off (?:the )?voice (?:commands?|control)")
 
+_SETTINGS = r"(?:settings?|sittings?|ceilings?)"
 _QUESTION = re.compile(
-    r"(?:(?:what|which)(?:s| is| are)?|show(?: me)?|tell me)"
-    r"(?: the| my| your| all)*(?: current)?( dictation| detition| decision| voice)? settings?"
-    r"(?: now)?"
-)
-_QUESTION_NAMED = re.compile(
-    r"(?:what|which)(?:s| is)?(?: the| my| your)?(?: current)? (?:language|script|mode|model)"
+    r"(?:(?:what|which)(?:s| is| are)?|show(?: me)?|tell me)(?: the| my| your| all)*"
+    rf"(?: current)?(?: dictation| detition| decision| voice)? {_SETTINGS}(?: now)?"
+    r"|(?:what|which)(?:s| is)?(?: the| my| your)?(?: current)? (?:language|script|mode|model)"
     r"(?: is| are| am| this| that| it| you| i| on| in| now| set| using| active| selected)*"
 )
+_HELP = re.compile(r"(?:show |what are )?(?:the |my )?voice commands")
 _HELP_NAMED = re.compile(r"help(?: me)?|what can (?:i|you) (?:say|do)|(?:what|which) commands.*")
 
-_NAMED_CHANGES: Tuple[Tuple["re.Pattern", Dict[str, str]], ...] = (
-    (
-        re.compile(r"(?:keep|leave|turn|switch) (?:the )?(?:microphone|mic|mike) on"),
-        {"microphone_stays_on": "on"},
-    ),
+_MICROPHONE = r"(?:the )?(?:microphone|mic|mike)"
+_DO = r"(?:keep|leave|turn|turned|switch|give|put)"
+_CHANGES: Tuple[Tuple["re.Pattern", Dict[str, str]], ...] = (
     (
         re.compile(
-            r"(?:turn|switch|turned) (?:the )?(?:microphone|mic|mike) off"
-            r"|(?:turn|switch|turned) off (?:the )?(?:microphone|mic|mike)"
-            r"|(?:do not|dont) keep (?:the )?(?:microphone|mic|mike) on"
+            rf"{_DO} {_MICROPHONE} off|(?:turn|turned|switch) off {_MICROPHONE}"
+            rf"|(?:do not|dont|stop) (?:keep|keeping|leave|leaving) {_MICROPHONE} on"
         ),
         {"microphone_stays_on": "off"},
     ),
-    (re.compile(r"(?:use )?hold(?: the keys?)? to (?:talk|speak|dictate)"), {"mode": "hold"}),
     (
-        re.compile(r"(?:use )?press(?: the keys?)? to (?:talk|speak|dictate|start)"),
+        re.compile(rf"{_DO} {_MICROPHONE} on|(?:turn|turned|switch) on {_MICROPHONE}"),
+        {"microphone_stays_on": "on"},
+    ),
+    (
+        re.compile(r"(?:use )?h?old(?: the keys?)? (?:to|in) (?:talk|speak|dictate)|hold mode"),
+        {"mode": "hold"},
+    ),
+    (
+        re.compile(
+            r"(?:use )?press(?: the keys?)? (?:to|in) (?:talk|speak|dictate|start)|press mode"
+        ),
         {"mode": "toggle"},
     ),
 )
 
 
+def _script(words: str, settings: Settings) -> Optional[Command]:
+    match = _SCRIPT.fullmatch(words)
+    wanted = match[1] if match else ""
+    if wanted in _LATIN:
+        return Command("change", {"script": "latin"})
+    own = Command("change", {"script": "devanagari"})
+    if wanted in _OWN:
+        return own if settings.language != "english" else None
+    write_in = _WRITE_IN.fullmatch(words)
+    if _is_devanagari(wanted) or (write_in and _is_devanagari(write_in[1])):
+        # In Hinglish or Marathi this is about the script, and the language stays.
+        same = LANGUAGES[settings.language].code in ("hi", "mr")
+        return own if same else Command("change", {"language": "hindi", **own.changes})
+    language = _language(wanted)
+    if language is None or language == "english":
+        return None
+    if LANGUAGES[language].code == LANGUAGES[settings.language].code:
+        return own
+    return Command("change", {"language": language, **own.changes})
+
+
 def _instruction(words: str, settings: Settings, named: bool, can_undo: bool) -> Optional[Command]:
     if can_undo and _UNDO.fullmatch(words):
         return Command("undo")
+    if can_undo and _TYPE.fullmatch(words):
+        return Command("type")
     if _OFF.fullmatch(words):
         return Command("change", {"voice_commands": "off"})
-
-    match = _SCRIPT.fullmatch(words)
-    if match:
-        if match[1] in _LATIN:
-            return Command("change", {"script": "latin"})
-        if match[1] in _OWN and settings.language != "english":
-            return Command("change", {"script": "devanagari"})
-        language = _language(match[1])
-        if language is None or language == "english":
-            return None
-        # In Hinglish, "write in Hindi script" is about the script, not about leaving Hinglish.
-        if LANGUAGES[language].code == LANGUAGES[settings.language].code:
-            return Command("change", {"script": "devanagari"})
-        return Command("change", {"language": language, "script": "devanagari"})
-
+    script = _script(words, settings)
+    if script:
+        return script
     match = _SWITCH.fullmatch(words) or (_SWITCH_NAMED.fullmatch(words) if named else None)
     if match:
         language = _language(match[1])
-        return Command("change", {"language": language}) if language else None
-
-    match = _QUESTION.fullmatch(words)
-    if match and (named or match[1]):
+        if language:
+            return Command("change", {"language": language})
+        missing = _missing(match[1])
+        return Command("missing", language=missing) if missing else None
+    if _QUESTION.fullmatch(words):
         return Command("settings")
-    if not named:
-        return None
-    if _QUESTION_NAMED.fullmatch(words):
-        return Command("settings")
-    if _HELP_NAMED.fullmatch(words):
+    if _HELP.fullmatch(words) or (named and _HELP_NAMED.fullmatch(words)):
         return Command("help")
-    for pattern, changes in _NAMED_CHANGES:
+    for pattern, changes in _CHANGES:
         if pattern.fullmatch(words):
             return Command("change", dict(changes))
     return None
 
 
-def understand(heard: str, settings: Settings, can_undo: bool = False) -> Optional[Command]:
-    """The instruction in what the English model heard, or None if it is to be typed."""
-    plain = re.sub(r"[^a-z ]", "", heard.lower().replace("-", " "))
-    words: List[str] = plain.split()
+def _words(heard: str) -> List[str]:
+    return re.sub(r"[^a-z ]", "", heard.lower().replace("-", " ")).split()
+
+
+def _once(heard: str, settings: Settings, can_undo: bool) -> Optional[Command]:
+    words = _words(heard)
     if words and words[-1] in ("please", "now"):
         words = words[:-1]
     for size in range(min(4, len(words))):
@@ -183,6 +229,34 @@ def understand(heard: str, settings: Settings, can_undo: bool = False) -> Option
     return None
 
 
+def understand(heard: str, settings: Settings, can_undo: bool = False) -> Optional[Command]:
+    """The instruction in what the English model heard, or None if it is to be typed."""
+    command = _once(heard, settings, can_undo)
+    if command:
+        return command
+    # People who are not sure they were heard say it again.
+    said = [part for part in re.split(r"[.?!]", heard) if _words(part)]
+    commands = [_once(part, settings, can_undo) for part in said]
+    if len(commands) > 1 and commands[0] and all(c == commands[0] for c in commands):
+        return commands[0]
+    return None
+
+
+_ATTEMPT = re.compile(
+    r"(?:switch|change) (?:to|the language)\b.*|(?:write|type) in\b.*|.*\bvoice commands?"
+    r"|.*\b(?:microphone|settings)(?: on| off)?|(?:h?old|press)(?: the)? (?:\w+ )?(?:to |in )?talk"
+)
+
+
+def looks_like_one(heard: str) -> bool:
+    """Whether typed speech may have been meant as an instruction, so that a hint helps."""
+    words = _words(heard)
+    if not 2 <= len(words) <= 8:
+        return False
+    named = any(_is_locivox(" ".join(words[:size])) for size in (1, 2))
+    return named or bool(_ATTEMPT.fullmatch(" ".join(words)))
+
+
 def describe_language(settings: Settings) -> str:
     language = LANGUAGES[resolve(settings.language, settings.script)]
     if settings.language == "english":
@@ -191,7 +265,11 @@ def describe_language(settings: Settings) -> str:
     return f"{name}, in {'Latin letters' if language.latin else language.script}"
 
 
+def available() -> str:
+    return ", ".join(LANGUAGES[name].name for name in SPOKEN)
+
+
 HELP = (
-    'Say "switch to Tamil", "write in Tamil script", "write in Latin letters" or "undo". '
-    'Or start with "Locivox": "what are the settings?", "keep the microphone on".'
+    'Say "switch to Tamil", "write in Tamil script", "write in Latin letters", '
+    '"what are the settings?", "keep the microphone on" or "undo".'
 )

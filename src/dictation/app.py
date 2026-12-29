@@ -20,7 +20,13 @@ import psutil
 from src.dictation import hardware, microphone_test, settings as paths
 from src.dictation.audio import RATE, Microphone, save_wav
 from src.dictation.catalog import LANGUAGES, SPOKEN, ModelSpec, resolve
-from src.dictation.commands import HELP, describe_language, understand
+from src.dictation.commands import (
+    HELP,
+    available,
+    describe_language,
+    looks_like_one,
+    understand,
+)
 from src.dictation.clips import ClipStore
 from src.dictation.dictation import Dictation
 from src.dictation.keyboard import Hotkey, Paster, on_wayland
@@ -86,7 +92,9 @@ class App:
         self._percent = -1
         self._pasted = ""  # shown once the dictation is done
         self._answer = ""  # to a spoken instruction, shown once it has been carried out
-        self._undo: Dict[str, str] = {}  # what the last thing said changed, and from what
+        self._undo: Optional[Dict[str, str]] = None  # what the command just said changed, if any
+        self._command = ""  # its words, in case they were meant to be typed
+        self._hint = ""  # shown after typing what may have been a command
         self._greeted = False
         self.dictation = Dictation(
             self.ladder,
@@ -201,27 +209,50 @@ class App:
         # The space keeps the next dictation from running into this one.
         pasted = self.paster.paste(text + " ")
         self._pasted = text if pasted else ""
-        self._undo = {}  # "undo" is ordinary text again
+        self._undo = None  # "undo" is ordinary text again
         return pasted
 
     # -- spoken instructions ---------------------------------------------------
 
     def _obey(self, heard: str) -> bool:
         """Carry out an instruction. False if this was ordinary speech, to be typed."""
-        command = understand(self.vocabulary.apply(heard), self.settings, bool(self._undo))
+        heard = self.vocabulary.apply(heard)
+        command = understand(heard, self.settings, self._undo is not None)
+        self._hint = ""
         if command is None:
+            if looks_like_one(heard):
+                self._hint = f'Typed. If that was a command, I heard: "{shorten(heard)}"'
             return False
         logger.info("Voice command: %s %s", command.kind, command.changes)
+        if command.kind == "type":
+            changes, words = self._undo or {}, self._command
+            if changes:
+                self._change(**changes)
+            self._deliver(words)
+            self.dictation.prepare(self.language)
+            return True
+        if command.kind != "undo":
+            self._command = heard
         if command.kind == "settings":
+            self._undo = self._undo or {}
             self._answer = self.summary
+        elif command.kind == "missing":
+            self._undo = self._undo or {}
+            self._answer = f"{command.language} is not available. You can use: {available()}."
         elif command.kind == "help":
+            self._undo = self._undo or {}
             self._answer = HELP
         else:
-            changes = self._undo if command.kind == "undo" else command.changes
+            changes = (self._undo or {}) if command.kind == "undo" else command.changes
             before = {name: _typed(getattr(self.settings, name)) for name in changes}
             changes = {name: value for name, value in changes.items() if value != before[name]}
-            self._answer = self._describe(changes or before, already=not changes)
-            self._undo = {} if command.kind == "undo" else {name: before[name] for name in changes}
+            self._answer = (
+                self._describe(changes or before, already=not changes)
+                if command.changes or changes
+                else "There is nothing to undo."
+            )
+            undone = command.kind == "undo"
+            self._undo = None if undone else {name: before[name] for name in changes}
             if self._undo and "voice_commands" not in changes:
                 self._answer += ' Say "undo" to go back.'
             if changes:
@@ -456,6 +487,9 @@ class App:
             self._greeted = True
             self._notify(self._answer, 8)
             self._answer = ""
+        elif state == "ready" and self._pasted and self._hint:
+            self._say(self._hint, COLOURS[state], 8)
+            self._pasted = self._hint = ""
         elif state == "ready" and self._pasted:
             words = len(self._pasted.split())
             self._say(f"Pasted {words} word{'' if words == 1 else 's'}.")

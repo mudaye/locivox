@@ -80,18 +80,20 @@ same keys and say, in English, whichever language you dictate in:
 | "Switch to Hindi and English", "Switch to Marathi and English" | Hinglish, Minglish |
 | "Write in Tamil script", "Write in its own script", "Write in Latin letters" | Changes the letters |
 | "Undo", "Go back" | Right after a command: puts back what it changed |
-| "Locivox, what are the settings?", "What are my dictation settings?" | Shows the settings in the bar |
-| "Locivox, which language is on?" | The same |
-| "Locivox, keep the microphone on", "Locivox, turn the microphone off" | As in the tray menu |
-| "Locivox, hold to talk", "Locivox, press to talk" | As in the tray menu |
-| "Locivox, what can I say?" | Shows examples |
+| "What are the settings?", "Which language is on?" | Shows the settings in the bar |
+| "Keep the microphone on", "Keep the microphone off" | As in the tray menu. Off still turns it on while you dictate |
+| "Hold to talk", "Press to talk" | As in the tray menu |
+| "Show voice commands" | Shows examples |
 | "Turn off voice commands" | Only the tray menu turns them on again |
+| "Type that" | Right after a command: types its words instead, and puts back what it changed |
 
+- You can start with "Locivox", but you do not have to.
 - Commands are not typed. The answer appears in the bar at the bottom of the screen.
 - It is a command only if you say nothing else while holding the keys. "We should switch to Tamil"
-  is typed. To type the exact words of a command, say more in the same go, or turn commands off.
+  is typed.
+- If Locivox types something that may have been a command, the bar shows what it heard.
 - "Hinglish" and "Minglish" are nearly always heard as "English", so use the names in the table.
-- The small English model checks dictations of up to 6 seconds, in every language. Longer
+- The small English model checks dictations of up to 8 seconds, in every language. Longer
   ones are never commands. For Hindi and Marathi this takes about 500 MB more memory.
 
 ## Languages and models

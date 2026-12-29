@@ -69,21 +69,60 @@ def test_misheard_commands(text, expected):
         "We should switch to Hindi for the meeting.",
         "Switch to Tamil and then send it to me.",
         "Switch to the main branch.",
-        "Switch to Spanish.",
+        "It is in Tamil script.",
+        "I want to write in Tamil script.",
+        "Change the English.",
+        "Switch to finish the work.",
         "Please switch to the other account.",
         "Can you change the language to simple English?",
         "I want to write in English.",
         "Write in English.",
         "Write in short sentences.",
-        "What are the current settings?",
         "What are the current settings of the server?",
-        "Keep the microphone on.",
+        "Keep the microphone on the table.",
+        "Hold the dog.",
+        "Hold the talk tomorrow.",
+        "Write in the diary.",
+        "Write in detail.",
+        "Go right into the school.",
+        "Which language is best for this?",
+        "Muslims in India.",
+        "Type that.",
         "What can I say?",
         "Undo that.",
     ],
 )
 def test_ordinary_speech_is_typed(text):
     assert heard(text, language="tamil") is None
+
+
+# What a real person's commands were heard as, when these were still typed.
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Lossbox keep the microphone off.", {"microphone_stays_on": "off"}),
+        ("Lossi walks, give the microphone off.", {"microphone_stays_on": "off"}),
+        ("Muslims keep the microphone off.", {"microphone_stays_on": "off"}),
+        ("Lussy walks old to talk.", {"mode": "hold"}),
+        ("Hold to talk.", {"mode": "hold"}),
+        ("Lossi walks old in talk.", {"mode": "hold"}),
+        ("Hold to talk. Lossi walks old in talk.", {"mode": "hold"}),
+        ("switch the tamil", {"language": "tamil"}),
+        ("lose box what are the ceilings", "settings"),
+        ("what are the settings", "settings"),
+        ("white what right in dernagri", {"language": "hindi", "script": "devanagari"}),
+        ("right into school script", None),  # in English there is no other script
+        ("switch to malayalam", "missing"),
+        ("switch to malyadam", "missing"),
+    ],
+)
+def test_commands_as_a_real_person_was_heard(text, expected):
+    assert heard(text) == expected
+
+
+def test_own_script_as_a_real_person_was_heard():
+    assert heard("right into school script", language="marathi") == {"script": "devanagari"}
+    assert heard("what right in dernagri", language="minglish") == {"script": "devanagari"}
 
 
 def test_undo_only_right_after_a_command():
@@ -157,8 +196,7 @@ def test_change_ask_and_undo_by_voice(app):
 
 def test_asking_for_what_is_already_so(app):
     assert app.say("Switch to English.").startswith("Already: Indian English.")
-    app.say("Undo.")
-    assert app.typed == ["Undo. "]
+    assert app.say("Undo.") == "There is nothing to undo."
 
 
 def test_nothing_is_a_command_when_switched_off(app):
@@ -170,3 +208,28 @@ def test_nothing_is_a_command_when_switched_off(app):
 
 def test_voice_commands_are_off_at_first():
     assert not Settings().voice_commands
+
+
+def test_missing_language_is_explained(app):
+    answer = app.say("Switch to Malayalam.")
+    assert answer.startswith("Malayalam is not available.") and "Kannada" in answer
+    assert app.language == "english" and app.typed == []
+
+
+def test_words_of_a_command_can_be_typed_after_all(app):
+    app.say("Switch to Tamil.")
+    app.say("Type that.")
+    assert app.typed == ["Switch to Tamil. "] and app.language == "english"
+    app.say("Type that.")
+    assert app.typed[-1] == "Type that. "
+
+
+def test_possible_command_is_typed_with_a_hint(app):
+    assert 'I heard: "Keep a microphone off."' in app.say("Keep a microphone off.")
+    assert app.typed == ["Keep a microphone off. "]
+    assert app.say("See you tomorrow.") == "See you tomorrow."
+
+
+def test_undo_after_a_question(app):
+    app.say("What are the settings?")
+    assert app.say("Undo.") == "There is nothing to undo."
