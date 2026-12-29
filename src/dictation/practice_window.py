@@ -1,19 +1,29 @@
 """
 The window for practising phrases: listen, repeat, compare. Runs as its own process, started
-from the tray menu or with `python -m src.dictation practice`.
+from the tray menu or with `python -m src.dictation practice marathi`.
 """
 
 from __future__ import annotations
 
 import logging
 import queue
+import sys
 import threading
-from typing import Callable, List
+from typing import Callable, List, Set
 
 import numpy as np
 
-from src.dictation.catalog import MODELS, VOICES
-from src.dictation.practice import CLOSE, HEARD, MISSED, Attempt, Coach, Phrase, phrases
+from src.dictation.catalog import LANGUAGES, MODELS, PRACTISED, VOICES
+from src.dictation.practice import (
+    CLOSE,
+    HEARD,
+    MISSED,
+    Attempt,
+    Coach,
+    Marks,
+    Phrase,
+    phrases,
+)
 
 logger = logging.getLogger("locivox.dictation.practice")
 
@@ -24,20 +34,23 @@ SHOWN = {
     CLOSE: ("#8a5a00", "\u2248 nearly"),
     MISSED: ("#b3261e", "? not recognised"),
 }
+WRONG = "\u2717 wrong mark"
 CAUTION = (
     "Locivox only checks whether each word can be recognised. It often misses fine differences, "
-    "such as b and bh, and can mishear good Bengali. Your ear is the better judge."
+    "such as {pair}, and can mishear good {name}. Your ear is the better judge."
 )
+PAIRS = {"bn": "b and bh", "mr": "b and bh", "ta": "the two kinds of n"}
+DISPUTE = "Is a mark wrong? Click the word, or press its number. Copy marks collects them all."
 KEYS = "Keys: L listen, S slowly, R record and stop, B both, arrows for the next phrase"
 
 
-def prepare(report: Callable[[str], None]) -> Coach:
+def prepare(language: str, report: Callable[[str], None]) -> Coach:
     """Get the models, downloading them the first time. Slow."""
     import sounddevice as sd
 
     from src.dictation import engines, hardware
     from src.dictation.audio import Microphone
-    from src.dictation.settings import Settings
+    from src.dictation.settings import Settings, data_dir
     from src.dictation.store import ModelStore
     from src.dictation.voice import Voice
 
@@ -51,7 +64,8 @@ def prepare(report: Callable[[str], None]) -> Coach:
 
         return store.install(spec, progress)
 
-    voice_folder, model = install(VOICES["bn"]), MODELS["indic-bn"]
+    code = LANGUAGES[language].code
+    voice_folder, model = install(VOICES[code]), MODELS[f"indic-{code}"]
     model_folder = install(model)
     report("Getting ready...")
 
@@ -61,15 +75,21 @@ def prepare(report: Callable[[str], None]) -> Coach:
             sd.play(audio, rate)
 
     return Coach(
+        language,
         engines.create(model, model_folder, computer),
         Voice(voice_folder, computer.threads),
         Microphone(settings.microphone, way=settings.microphone_way),
         play,
+        Marks(data_dir() / f"practice-{language}.jsonl", language),
     )
 
 
 class Window:
-    def __init__(self, prepare: Callable[[Callable[[str], None]], Coach] = prepare):
+    def __init__(
+        self,
+        language: str,
+        prepare: Callable[[str, Callable[[str], None]], Coach] = prepare,
+    ):
         import tkinter as tk
         from tkinter import ttk
 
@@ -79,13 +99,16 @@ class Window:
         self._coach: Coach = None  # type: ignore[assignment]  # until it is ready
         self._recording = self._busy = False
         self._limit = None
-        self._all = phrases()
+        self._results: List[str] = []
+        self._wrong: Set[int] = set()  # words whose mark the person says is wrong
+        self._all = phrases(language)
         self._topics = list(dict.fromkeys(p.topic for p in self._all))
         self._place = 0
 
+        spoken = LANGUAGES[language]
         self.root = root = tk.Tk()
-        root.title("Practise Bengali")
-        root.minsize(640, 430)
+        root.title(f"Practise {spoken.name}")
+        root.minsize(680, 470)
         root.columnconfigure(0, weight=1)
         root.rowconfigure(1, weight=1)
 
@@ -132,6 +155,7 @@ class Window:
                 ("record", "Record", self._record),
                 ("both", "Play both", self._both),
                 ("next", "Next \u2192", lambda: self._go(1)),
+                ("copy", "Copy marks", self._copy_marks),
             )
         ):
             button = ttk.Button(bottom, text=text, command=action, takefocus=True)
@@ -142,8 +166,12 @@ class Window:
             "Left": "back", "Right": "next",
         }.items():  # fmt: skip
             root.bind(f"<{key}>", lambda _, name=name: self._buttons[name].invoke())
+        for number in range(1, 10):
+            root.bind(f"<Key-{number}>", lambda _, i=number - 1: self._dispute(i))
         small = {"wraplength": 600, "justify": "center", "foreground": "#5f6368"}
-        ttk.Label(root, text=CAUTION, **small).grid(padx=16)
+        caution = CAUTION.format(pair=PAIRS[spoken.code], name=spoken.name)
+        ttk.Label(root, text=caution, **small).grid(padx=16)
+        ttk.Label(root, text=DISPUTE, **small).grid(padx=16, pady=(4, 0))
         ttk.Label(root, text=KEYS, **small).grid(padx=16, pady=(4, 12))
 
         self._show_phrase()
@@ -151,7 +179,7 @@ class Window:
         self._refresh()
         self._message.configure(text="Getting ready...")
         threading.Thread(target=self._work, name="practice", daemon=True).start()
-        self._jobs.put(lambda: self._get_ready(prepare))
+        self._jobs.put(lambda: self._get_ready(lambda report: prepare(language, report)))
         root.after(50, self._collect)
 
     # -- the worker thread -----------------------------------------------------
@@ -223,6 +251,7 @@ class Window:
             "both": free and not self._recording and self._coach.recorded(self._phrase),
         }
         can["next"] = can["back"]
+        can["copy"] = free and not self._recording
         for name, button in self._buttons.items():
             button.state(["!disabled" if can[name] else "disabled"])
         self._buttons["record"].configure(text="Stop" if self._recording else "Record")
@@ -258,16 +287,37 @@ class Window:
         self._refresh()
 
     def _show_words(self, results: List[str]) -> None:
-        tk = self._tk
+        self._results, self._wrong = results, set()
+        self._draw_words()
+
+    def _dispute(self, i: int) -> None:
+        """Say that the mark of a word is wrong, or take that back."""
+        if i < len(self._results) and not self._busy and not self._recording:
+            self._wrong ^= {i}
+            self._coach.marks.dispute(self._wrong)
+            self._draw_words()
+
+    def _copy_marks(self) -> None:
+        self.root.clipboard_clear()
+        self.root.clipboard_append(self._coach.marks.report())
+        self._message.configure(text="Copied. Paste it wherever you want to report it.")
+
+    def _draw_words(self) -> None:
+        tk, results = self._tk, self._results
         for child in self._words.winfo_children():
             child.destroy()
         words = list(zip(self._phrase.text.split(), self._phrase.latin.split()))
         big = 28 if len(words) < 5 else 20
         for i, (word, latin) in enumerate(words):
             colour, sign = SHOWN[results[i]] if results else ("#202124", "")
+            if i in self._wrong:
+                colour, sign = "#5f6368", WRONG
             for row, (text, size) in enumerate(((word, big), (latin, big // 2 + 2), (sign, 9))):
                 label = tk.Label(self._words, text=text, font=("", size), fg=colour)
                 label.grid(row=row, column=i, padx=6)
+                if results:
+                    label.configure(cursor="hand2")
+                    label.bind("<Button-1>", lambda _, i=i: self._dispute(i))
 
     def _listen(self, slowly: bool = False) -> None:
         phrase, speaker = self._phrase, self._speaker.get()
@@ -303,13 +353,13 @@ class Window:
         self._refresh()
 
 
-def main() -> None:
+def main(language: str) -> None:
     from src.dictation.app import start_logging
     from src.dictation.settings import data_dir
 
     start_logging(data_dir() / "practice.log")
-    Window().root.mainloop()
+    Window(language).root.mainloop()
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if sys.argv[1:] and sys.argv[1] in PRACTISED else PRACTISED[0])

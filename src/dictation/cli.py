@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from src.dictation import settings as paths
-from src.dictation.catalog import FLEX_PAGE, LANGUAGES, MODELS, SPOKEN, resolve
+from src.dictation.catalog import FLEX_PAGE, LANGUAGES, MODELS, PRACTISED, SPOKEN, resolve
 from src.dictation.settings import Settings
 from src.dictation.version import version
 
@@ -49,7 +49,8 @@ def _parser() -> argparse.ArgumentParser:
     add("setup", setup, "choose a language and record a few sentences to test models with")
     add("update", update, "get the newest version")
     add("status", status, "show this computer, the models in use and what comes next")
-    add("practice", practice, "learn Bengali phrases: listen, repeat and compare")
+    spoken = add("practice", practice, "say everyday phrases: listen, repeat and compare")
+    spoken.add_argument("language", nargs="?", default=PRACTISED[0], choices=PRACTISED)
     add("microphones", microphones, "list microphones")
     add("toggle", toggle, "start or stop recording in the running app (Linux and macOS)")
     command = add("test", test, "test the next model up now, instead of when idle")
@@ -211,7 +212,7 @@ def status(args) -> int:
 def practice(args) -> int:
     from src.dictation.practice_window import main as open_window
 
-    open_window()
+    open_window(args.language)
     return 0
 
 

@@ -21,7 +21,7 @@ import psutil
 
 from src.dictation import hardware, microphone_test, settings as paths
 from src.dictation.audio import RATE, Microphone, save_wav
-from src.dictation.catalog import LANGUAGES, SPOKEN, ModelSpec, resolve
+from src.dictation.catalog import LANGUAGES, PRACTISED, SPOKEN, ModelSpec, resolve
 from src.dictation.commands import (
     HELP,
     available,
@@ -103,7 +103,7 @@ class App:
         # Only ever held in memory.
         self._heard: Deque[str] = deque(maxlen=10)
         self._greeted = False
-        self._practice: Optional[subprocess.Popen] = None  # the window for learning Bengali
+        self._practice: Dict[str, subprocess.Popen] = {}  # a practice window for each language
         self.dictation = Dictation(
             self.ladder,
             self.store,
@@ -368,6 +368,9 @@ class App:
     def _menu(self, pystray):
         item, menu = pystray.MenuItem, pystray.Menu
 
+        def practice(choice: str):
+            return item(f"{LANGUAGES[choice].name}...", lambda: self._practise(choice))
+
         def language(choice: str):
             return item(
                 LANGUAGES[choice].name,
@@ -421,7 +424,7 @@ class App:
         )
         yield item("Test the microphone...", self._test_microphone)
         yield menu.SEPARATOR
-        yield item("Practise Bengali: listen and repeat...", self._practise)
+        yield item("Practise speaking: listen and repeat", menu(*map(practice, PRACTISED)))
         yield item("My names...", self._edit_names)
         yield item("Fix the last dictation...", self._fix, enabled=self.dictation.last is not None)
         yield item(
@@ -621,11 +624,12 @@ class App:
 
         threading.Thread(target=edit, name="names", daemon=True).start()
 
-    def _practise(self) -> None:
-        if self._practice is None or self._practice.poll() is not None:
-            command = [sys.executable, "-m", "src.dictation.practice_window"]
+    def _practise(self, language: str) -> None:
+        window = self._practice.get(language)
+        if window is None or window.poll() is not None:
+            command = [sys.executable, "-m", "src.dictation.practice_window", language]
             hidden = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            self._practice = subprocess.Popen(command, creationflags=hidden)
+            self._practice[language] = subprocess.Popen(command, creationflags=hidden)
 
     def _ask(self, window: str, request: dict, timeout: Optional[float] = None) -> Optional[dict]:
         """

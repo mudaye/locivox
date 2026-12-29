@@ -92,3 +92,4 @@
 பிளியாஸ்=please பைல்=file ஃபைல்=file இமல்=email இமெயில்=email ஈமெயில்=email
 ட்ராஃபிக்=traffic டிராஃபிக்=traffic
 ஆட்டோ=auto ஆட்டோல=autola மேட்ச்=match
+அவளுக்கு=avalukku கிளம்ப=kilamba

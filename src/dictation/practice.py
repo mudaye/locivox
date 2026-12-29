@@ -9,12 +9,14 @@ person therefore say what was heard, never that something was said wrongly.
 from __future__ import annotations
 
 import csv
+import json
 import math
 import re
 import unicodedata
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import Callable, Dict, List, Sequence, Tuple
+from typing import Callable, Dict, List, Sequence, Set, Tuple
 
 import numpy as np
 
@@ -33,40 +35,57 @@ HEARD, CLOSE, MISSED = "heard", "close", "missed"
 class Phrase:
     topic: str
     text: str
-    latin: str  # as it is said, so "sh" where Bengali writes "s"
+    latin: str  # as it is said, so "sh" where Bengali writes "s", and "dh" where Tamil writes "t"
     english: str
     sounds: str  # for the voice, in the phonetic alphabet
     note: str = ""
 
 
-def phrases(language: str = "bengali") -> List[Phrase]:
+def phrases(language: str) -> List[Phrase]:
     with open(DATA / f"{language}.tsv", encoding="utf-8", newline="") as lines:
         return [Phrase(**row) for row in csv.DictReader(lines, delimiter="\t", quoting=csv.QUOTE_NONE)]
 
 
-# Letters that Bengali tells apart in writing but not in speech.
-_SAME = str.maketrans(
-    {"ী": "ি", "ূ": "ু", "ঈ": "ই", "ঊ": "উ", "ণ": "ন", "ষ": "শ", "স": "শ", "ঙ": "ং", "য": "জ",
-     "ঁ": None, "\u200c": None, "\u200d": None}
-)  # fmt: skip
+# For each language: its letters, and those that are told apart in writing but not in speech.
+_LETTERS = {"bn": "\u0980-\u09ff", "mr": "\u0900-\u097f", "ta": "\u0b80-\u0bff"}
+_SAME = {
+    "bn": str.maketrans(
+        {"ী": "ি", "ূ": "ু", "ঈ": "ই", "ঊ": "উ", "ণ": "ন", "ষ": "শ", "স": "শ", "ঙ": "ং",
+         "য": "জ", "ঁ": None, "\u200c": None, "\u200d": None}
+    ),
+    "mr": str.maketrans(
+        {"ी": "ि", "ू": "ु", "ई": "इ", "ऊ": "उ", "ष": "श", "ॲ": "ऍ", "ँ": "ं"}
+    ),
+    "ta": str.maketrans({"ந": "ன", "ற": "ர"}),
+}  # fmt: skip
+# Marathi writes the "n" of "रंग" as a dot, or as the letter that belongs to the next one.
+_NASALS = re.compile("ङ्(?=[क-घ])|ञ्(?=[च-झ])|ण्(?=[ट-ढ])|न्(?=[त-ध])|म्(?=[प-भ])")
 
 
-def spoken(word: str) -> str:
-    """A Bengali word with letters that sound the same written the same."""
+def spoken(word: str, code: str) -> str:
+    """A word with letters that sound the same written the same."""
     word = unicodedata.normalize("NFC", mend(unicodedata.normalize("NFC", word)))
-    word = word.replace("ৎ", "ত").replace("য\u09bc", "\u09df")  # keeps "y" apart from "j"
-    word = re.sub("[^\u0980-\u09ff]", "", word).translate(_SAME)
-    return re.sub("(?<=.)ো$", "", word)  # "ভালো" is also written "ভাল"
+    if code == "bn":
+        word = word.replace("ৎ", "ত").replace("য\u09bc", "\u09df")  # keeps "y" apart from "j"
+    word = re.sub(f"[^{_LETTERS[code]}]", "", word)
+    if code == "mr":
+        word = _NASALS.sub("ं", word)
+    word = word.translate(_SAME[code])
+    if code == "bn":
+        return re.sub("(?<=.)ো$", "", word)  # "ভালো" is also written "ভাল"
+    if code == "ta":
+        return re.sub("(?<=.)[கசதப]்$", "", word)  # "எனக்குத் தெரியும்": only a link to what follows
+    return word
 
 
-def compare(phrase: str, heard: str) -> List[str]:
+def compare(phrase: str, heard: str, code: str) -> List[str]:
     """
     For each word of the phrase, whether it was in what the model heard. What was heard is cut
     into one piece for each word without regard to its spaces, because the model joins and
     splits words as it likes. The best cut leaves the fewest words and letters wrong.
     """
-    words = [spoken(w) for w in phrase.split()]
-    pieces = [spoken(w) for w in heard.split()]
+    words = [spoken(w, code) for w in phrase.split()]
+    pieces = [spoken(w, code) for w in heard.split()]
     said = "".join(pieces)
     skips = {}  # where each word that was heard begins, and where it ends
     for piece in filter(None, pieces):
@@ -130,12 +149,79 @@ class Attempt:
     message: str
 
 
+class Marks:
+    """
+    What was recognised in each attempt, and which of those marks the person says are wrong.
+    Only text is kept, one line of JSON for each attempt, in `file`.
+    """
+
+    def __init__(self, file: Path, language: str):
+        self._file, self._name = file, LANGUAGES[language].name
+        self._saved: List[dict] = []
+        if file.exists():
+            for line in file.read_text(encoding="utf-8").splitlines():
+                try:
+                    self._saved.append(json.loads(line))
+                except ValueError:  # half a line, from a computer that was switched off
+                    continue
+
+    def add(self, phrase: Phrase, attempt: Attempt) -> None:
+        self._saved.append(
+            {
+                "when": datetime.now().isoformat(" ", "minutes"),
+                "phrase": phrase.latin,
+                "heard": attempt.heard,
+                "results": attempt.results,
+                "wrong": [],
+            }
+        )
+        self._save()
+
+    def dispute(self, words: Set[int]) -> None:
+        """Set which marks of the last attempt are wrong."""
+        self._saved[-1]["wrong"] = sorted(words)
+        self._save()
+
+    def _save(self) -> None:
+        self._file.parent.mkdir(parents=True, exist_ok=True)
+        lines = (json.dumps(entry, ensure_ascii=False) + "\n" for entry in self._saved)
+        part = self._file.with_suffix(".part")
+        part.write_text("".join(lines), encoding="utf-8")
+        part.replace(self._file)
+
+    def report(self) -> str:
+        """For pasting into a message: how often the marks were wrong, and where."""
+        tries = self._saved
+        lines = [f"{self._name}: {len(tries)} tries"]
+        for result, label in ((HEARD, "recognised"), (CLOSE, "nearly"), (MISSED, "not recognised")):
+            marks = sum(e["results"].count(result) for e in tries)
+            wrong = sum(e["results"][i] == result for e in tries for i in e["wrong"])
+            lines.append(f"{label}: {marks} marks, {wrong} of them wrong")
+        for entry in tries:
+            if entry["wrong"]:
+                words = entry["phrase"].split()
+                listed = ", ".join(f"{words[i]} ({entry['results'][i]})" for i in entry["wrong"])
+                heard = entry["heard"] or "nothing"
+                lines.append(f"{entry['when']}  {entry['phrase']}  wrong: {listed}; heard: {heard}")
+        return "\n".join(lines)
+
+
 class Coach:
     """Everything the practice window does that is not drawing."""
 
-    def __init__(self, engine, voice, microphone, play: Callable[[np.ndarray, int], None]):
+    def __init__(
+        self,
+        language: str,
+        engine,
+        voice,
+        microphone,
+        play: Callable[[np.ndarray, int], None],
+        marks: Marks,
+    ):
         """`play` stops what is playing, then plays the audio without waiting for its end."""
-        self.phrases = phrases()
+        self._language = LANGUAGES[language]
+        self.phrases = phrases(language)
+        self.marks = marks
         self._engine, self._voice, self._microphone, self._play = engine, voice, microphone, play
         self._misses: Dict[str, List[int]] = {}
         self._blocks: List[np.ndarray] = []
@@ -145,7 +231,7 @@ class Coach:
         self._play(*self._say(phrase, speaker, SLOWLY if slowly else 1.0))
 
     def _say(self, phrase: Phrase, speaker: int, speed: float = 1.0):
-        return self._voice.say(phrase.sounds, SPEAKERS["bn"][speaker], speed)
+        return self._voice.say(phrase.sounds, SPEAKERS[self._language.code][speaker], speed)
 
     def recorded(self, phrase: Phrase) -> bool:
         return phrase.text in self._mine
@@ -169,9 +255,12 @@ class Coach:
         if not has_speech(audio):
             return Attempt([], "", "Nothing was heard. Speak a little louder or closer.")
         audio = self._mine[phrase.text] = level_out(audio)
-        text = mend(self._engine.transcribe(audio, LANGUAGES["bengali"]))
-        results = compare(phrase.text, text)
+        text = mend(self._engine.transcribe(audio, self._language))
+        results = compare(phrase.text, text, self._language.code)
         misses = self._misses.setdefault(phrase.text, [0] * len(results))
         for i, result in enumerate(results):
             misses[i] += result != HEARD
-        return Attempt(results, in_latin(text, "bn"), verdict(phrase, results, misses))
+        heard = in_latin(text, self._language.code)
+        attempt = Attempt(results, heard, verdict(phrase, results, misses))
+        self.marks.add(phrase, attempt)
+        return attempt

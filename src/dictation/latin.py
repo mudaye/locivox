@@ -311,6 +311,8 @@ def _spell_northern(word: str, language: str) -> str:
                 s.ending = "m"
             elif language != "hi" and (after is None or (follows and follows in "yhrl")):
                 s.ending = ""  # "काहीं", "सांगायचंय": there the dot only marks a vowel
+                if after is None and language == "mr":
+                    s.implied = False  # "हवं" is "hava"
 
     # An implied "a" is silent at the end of a word and between two spoken syllables:
     # "करणार" is "karnar".
