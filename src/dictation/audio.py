@@ -9,7 +9,7 @@ import time
 import wave
 from collections import deque
 from pathlib import Path
-from typing import Deque, List, Optional
+from typing import Callable, Deque, List, Optional, Tuple
 
 import numpy as np
 
@@ -41,6 +41,11 @@ def loudness(audio: np.ndarray) -> np.ndarray:
 
 def _quiet_level(levels: np.ndarray, ratio: float = 2.5, least: float = 0.0015) -> float:
     return max(least, ratio * float(np.percentile(levels, 10)))
+
+
+def soft_level(levels: np.ndarray) -> float:
+    """Anything louder than this may be speech, however soft."""
+    return _quiet_level(levels, 1.6, 0.001)
 
 
 def has_speech(audio: np.ndarray, soft: bool = False) -> bool:
@@ -110,7 +115,14 @@ class Segmenter:
         self._parts: List[np.ndarray] = []
         self._length = 0
         self._checked = 0
+        self._cuts = 0
         self._lock = threading.Lock()
+
+    def so_far(self) -> Tuple[int, np.ndarray]:
+        """The number of the segment being collected, and its sound up to now."""
+        with self._lock:
+            audio = np.concatenate(self._parts) if self._parts else np.zeros(0, np.float32)
+            return self._cuts, audio
 
     def add(self, audio: np.ndarray) -> Optional[np.ndarray]:
         with self._lock:
@@ -126,7 +138,18 @@ class Segmenter:
                 self._parts = [pending]
                 return None
             self._parts, self._length, self._checked = [pending[cut:]], len(pending) - cut, 0
+            self._cuts += 1
             return pending[:cut]
+
+    def cut(self, number: int, at: int) -> Optional[np.ndarray]:
+        """End segment `number` here, unless that has already happened."""
+        with self._lock:
+            if number != self._cuts:
+                return None
+            pending = np.concatenate(self._parts)
+            self._parts, self._length, self._checked = [pending[at:]], len(pending) - at, 0
+            self._cuts += 1
+            return pending[:at]
 
     def finish(self) -> np.ndarray:
         with self._lock:
@@ -272,8 +295,11 @@ class Microphone:
             self._resampler.reset()
         self._stream.start()
 
-    def finish(self) -> None:
-        """Stop, but not before the last word, which is still on its way from the hardware."""
+    def finish(self, enough: Callable[[], bool] = lambda: False) -> None:
+        """
+        Stop, but not before the last word, which is still on its way from the hardware.
+        `enough` can end the wait early, when the person had clearly stopped speaking.
+        """
         if self._stream is not None and self._first_at:
             # Count what has arrived instead of waiting a fixed time: on a busy
             # computer the sound can be well behind. How late the first sound was
@@ -282,9 +308,11 @@ class Microphone:
             now = time.monotonic()
             wanted = now + TAIL + usual_delay - self._first_at
             give_up = now + TAIL + CATCH_UP
-            while self._seconds < wanted and time.monotonic() < give_up:
+            early = False
+            while not early and self._seconds < wanted and time.monotonic() < give_up:
                 time.sleep(0.01)
-            if self._seconds < wanted - 0.2:
+                early = enough()
+            if not early and self._seconds < wanted - 0.2:
                 logger.warning("%.1f s of sound was lost", wanted - self._seconds)
                 self._opened_at = LONG_AGO  # it may have stopped working: open it afresh
         self.stop()

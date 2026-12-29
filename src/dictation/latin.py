@@ -1017,8 +1017,32 @@ def mostly_english(text: str, language: str) -> bool:
     return sum(option.foreign for option in choose(words, language)) >= 0.7 * len(words)
 
 
+# Names that the word list has in small letters only.
+_CAPITALS = "Hindi Telugu Windows Whatsapp Gmail Python Excel Zoom Ram".split()
+
+
+def go_on(text: str, names: Sequence[str] = ()) -> str:
+    """
+    The same without the capital that English models give the first word of any piece of
+    speech, for a piece that goes on with a sentence. Names keep theirs.
+    """
+    first, space, rest = text.partition(" ")
+    bare = first.strip(".,;:?!")
+    number = english().number(bare) if bare[1:].islower() or bare == "A" else None
+    if number is None or not english().words[number].islower():
+        return text
+    if bare in _CAPITALS or any(bare == part for name in names for part in name.split()):
+        return text
+    return first.lower() + space + rest
+
+
 def mend(text: str) -> str:
-    """The Bengali model sometimes writes one vowel twice, or its nasal dot too early."""
+    """
+    The Bengali model sometimes writes one vowel twice, or its nasal dot too early. Any
+    Indian model may double a dot, or the sign that joins two letters. No script allows it.
+    """
+    text = re.sub("([\u094d\u09cd\u0a4d\u0acd\u0b4d\u0bcd\u0c4d\u0ccd\u0d4d])\\1+", r"\1", text)
+    text = re.sub("([\u0901-\u0903\u0981-\u0983\u0a02\u0a82\u0b02\u0b82\u0c02\u0c82\u0d02])\\1+", r"\1", text)
     text = re.sub("ঁ([া-ৌ])", r"\1ঁ", text)
     return re.sub("([া-ৌ])ঁ?[া-ৌ]+(ঁ?)", r"\1\2", text)
 

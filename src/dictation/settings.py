@@ -44,6 +44,10 @@ class Settings:
     microphone_fade: float = 0.0  # seconds before it can be heard, from the same test
     microphone_advice: bool = True  # suggest, once, to keep it on if first words are cut
     voice_commands: bool = False  # "switch to Tamil" changes the language instead of being typed
+    paste_sooner: bool = False  # experiment: read speech during pauses, before the keys are up
+    live_words: bool = False  # experiment: show the words while they are spoken
+    paste_phrases: bool = False  # experiment: paste while speaking. Needs mode "toggle"
+    words_at_cursor: bool = False  # experiment: show only words not pasted yet, at the cursor
     models_dir: str = field(default_factory=lambda: str(data_dir() / "models"))
 
     def __post_init__(self) -> None:

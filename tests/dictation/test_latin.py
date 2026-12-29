@@ -243,3 +243,30 @@ def test_marathi_endings_keep_their_vowel():
     assert spell("घोड्यावरून", "mr") == "ghodyavarun"
     assert spell("पत्रांवरून", "mr") == "patranvarun"
     assert spell("माझ्याकडे", "mr") == "majhyakade"
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("So much scratched up.", "so much scratched up."),
+        ("Peace, of", "peace, of"),
+        ("I'm here", "I'm here"),
+        ("Monday it is", "Monday it is"),
+        ("Palindrome is", "Palindrome is"),
+        ("AI and", "AI and"),
+        ("Hindi is", "Hindi is"),
+        ("Forest told me", "Forest told me"),  # someone's own name for a person
+        ("", ""),
+    ],
+)
+def test_a_sentence_goes_on_without_a_capital(text, expected):
+    from src.dictation.latin import go_on
+
+    assert go_on(text, ["Forest Gupta"]) == expected
+
+
+def test_signs_are_never_doubled():
+    from src.dictation.latin import mend
+
+    assert mend("स्पिंंगस") == "स्पिंगस"
+    assert mend("শ্রেষ্্ট") == "শ্রেষ্ট" and mend("नमस्ते") == "नमस्ते"

@@ -3,19 +3,22 @@ The whole app on a real Windows desktop: keys pressed, text pasted into another
 program, and the status pill on screen. Only the microphone and model are fake.
 """
 
+import ctypes
 import queue
 import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
+import numpy as np
 import pytest
 
 from src.dictation import app as app_module
-from src.dictation import engines
+from src.dictation import caret, engines, overlay
 from src.dictation.settings import Settings
 from src.dictation.store import ModelStore
-from tests.dictation.test_audio import speech
+from tests.dictation.test_audio import noise, speech
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="needs a Windows desktop")
 
@@ -35,11 +38,35 @@ report()
 root.mainloop()
 """
 
+# The same with Windows' own text box. Tk draws one itself, and does not say where its cursor is.
+STANDARD_EDITOR = """
+import ctypes, tkinter as tk
+user32 = ctypes.windll.user32
+user32.CreateWindowExW.restype = user32.GetFocus.restype = ctypes.c_void_p
+root = tk.Tk()
+root.geometry("500x200+50+50")
+root.attributes("-topmost", True)
+root.update()
+CHILD_VISIBLE_MULTILINE = 0x50000004
+box = ctypes.c_void_p(user32.CreateWindowExW(
+    0, "EDIT", "", CHILD_VISIBLE_MULTILINE, 0, 0, 500, 200,
+    ctypes.c_void_p(root.winfo_id()), None, None, None))
+def report():
+    text = ctypes.create_unicode_buffer(1000)
+    user32.GetWindowTextW(box, text, 1000)
+    print(ascii((user32.GetFocus() == box.value, text.value)), flush=True)
+    root.after(100, report)
+root.after(300, root.focus_force)
+root.after(600, lambda: user32.SetFocus(box))
+report()
+root.mainloop()
+"""
+
 
 class Editor:
-    def __init__(self):
+    def __init__(self, program=EDITOR):
         self.process = subprocess.Popen(
-            [sys.executable, "-c", EDITOR], stdout=subprocess.PIPE, text=True
+            [sys.executable, "-c", program], stdout=subprocess.PIPE, text=True
         )
         self.lines = queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
@@ -84,6 +111,14 @@ class Engine:
 @pytest.fixture
 def editor():
     e = Editor()
+    e.wait_for((True, ""))
+    yield e
+    e.process.kill()
+
+
+@pytest.fixture
+def standard_editor():
+    e = Editor(STANDARD_EDITOR)
     e.wait_for((True, ""))
     yield e
     e.process.kill()
@@ -167,6 +202,93 @@ def test_press_once_to_start_and_again_to_stop(app, editor):
     assert app.state == "recording"  # letting go did not stop it
     press()
     editor.wait_for((True, "kal meeting hai, कल "))
+
+
+def test_phrases_are_pasted_while_still_recording(app, editor, monkeypatch):
+    from pynput.keyboard import Controller, Key
+
+    def talk(on_audio):
+        def run():
+            sound = np.concatenate([speech(3), noise(1.5)])
+            for i in range(0, len(sound), 800):
+                on_audio(sound[i : i + 800])
+                time.sleep(0.05)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    monkeypatch.setattr(app.dictation.microphone, "start", talk)
+    menu = {i.text: i for i in app.icon.menu.items}  # `str` adds what is inside a submenu
+    experiments = {i.text: i for i in menu["Experiments"].submenu.items}
+    experiments["Paste while I speak (press Ctrl+Win to start and to stop)"](app.icon)
+    wait_until(lambda: app.state == "ready" and app.dictation.paste_phrase is not None)
+    keyboard = Controller()
+
+    def press():
+        with keyboard.pressed(Key.ctrl, Key.cmd):
+            time.sleep(0.1)
+
+    press()
+    editor.wait_for((True, "kal meeting hai, कल "))
+    assert app.state == "recording"  # the paste did not end it
+    press()
+    wait_until(lambda: app.state == "ready")
+    time.sleep(0.5)
+    editor.wait_for((True, "kal meeting hai, कल "))  # and nothing came twice
+
+
+def colour_near(place, wanted):
+    """Whether this colour can be seen just after the text cursor."""
+    from PIL import ImageGrab
+
+    left, top, height = place
+    area = ImageGrab.grab((left + 4, top, left + 60, top + height)).convert("RGB")
+    rgb = tuple(int(wanted[i : i + 2], 16) for i in (1, 3, 5))
+    colours = area.getcolors(maxcolors=1 << 24)
+    return any(max(abs(a - b) for a, b in zip(rgb, c)) <= 40 for _, c in colours)
+
+
+def test_words_to_come_are_shown_at_the_cursor(app, standard_editor, monkeypatch):
+    editor = standard_editor
+
+    def talk(on_audio):
+        def run():
+            sound = np.concatenate([speech(6), noise(1.5)])
+            for i in range(0, len(sound), 800):
+                on_audio(sound[i : i + 800])
+                time.sleep(0.05)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    place = caret.find()
+    assert place is not None and 50 <= place[0] < 550 and 50 <= place[1] < 300
+    assert not colour_near(place, overlay.BACK)
+    monkeypatch.setattr(app.dictation.microphone, "start", talk)
+    app._switch_at_cursor()
+    wait_until(lambda: app.state == "ready" and app.dictation.only_new_words)
+    app.dictation.start(app.language)
+    editor.wait_for((True, "kal meeting hai, "))  # the last word is not safe yet
+    wait_until(lambda: colour_near(caret.find(), overlay.BACK), timeout=3)
+    editor.wait_for((True, "kal meeting hai, कल "))
+    wait_until(lambda: not colour_near(caret.find(), overlay.BACK), timeout=3)
+    assert caret.find()[0] > place[0]
+    app.dictation.stop()
+    wait_until(lambda: app.state == "ready")
+
+
+def test_the_cursor_is_found_in_a_browser(tmp_path):
+    """Browsers draw their own, and only tell accessibility programs where it is."""
+    edge = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+    if not edge.exists():
+        pytest.skip("no browser")
+    page = tmp_path / "page.html"
+    page.write_text("<textarea autofocus rows=20 cols=60>hello</textarea>")
+    options = [f"--user-data-dir={tmp_path / 'edge'}", "--no-first-run", "--window-size=700,500"]
+    process = subprocess.Popen([str(edge), *options, f"--app={page.as_uri()}"])
+    ctypes.windll.ole32.CoInitialize(None)
+    try:
+        wait_until(lambda: caret.find() is not None, timeout=20)
+    finally:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
 
 
 def test_tap_explains_itself(app, editor, monkeypatch):

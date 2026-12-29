@@ -126,6 +126,7 @@ class App:
         )
         self._set_fade()
         self._set_voice_commands()
+        self._set_experiments()
         self.tuner = Tuner(self.ladder, self.store, self.clips, lambda: self.dictation.busy)
         self._closing = threading.Event()
         self._controls: "queue.Queue[Callable[[], None]]" = queue.Queue()
@@ -435,6 +436,38 @@ class App:
             visible=self.settings.voice_commands,
         )
         yield item("Test the microphone...", self._test_microphone)
+        yield item(
+            "Experiments",
+            menu(
+                item(
+                    "Paste sooner, by reading during pauses",
+                    lambda: self._change(
+                        paste_sooner="off" if self.settings.paste_sooner else "on"
+                    ),
+                    checked=lambda _: self.settings.paste_sooner,
+                ),
+                item(
+                    f"Paste while I speak (press {keys} to start and to stop)",
+                    self._switch_phrases,
+                    checked=lambda _: self.dictation.paste_phrase is not None,
+                ),
+                item(
+                    "Show the words while I speak",
+                    lambda: self._change(live_words="off" if self.settings.live_words else "on"),
+                    checked=lambda _: self.settings.live_words,
+                ),
+                item(
+                    "Show the words at my cursor, until they are pasted there",
+                    self._switch_at_cursor,
+                    checked=lambda _: self._at_cursor,
+                ),
+                item(
+                    "Copy how long the last dictations took",
+                    self._copy_timings,
+                    enabled=bool(self.dictation.timings),
+                ),
+            ),
+        )
         yield menu.SEPARATOR
         yield item("Practise speaking: listen and repeat", menu(*map(practice, PRACTISED)))
         yield item("My names...", self._edit_names)
@@ -465,6 +498,7 @@ class App:
             self._set_fade()
             self._controls.put(lambda: self.dictation.microphone.set_stay_on(stay_on))
         self._set_voice_commands()
+        self._set_experiments()
         self._greeted = False
         self.dictation.prepare(self.language)
         self._refresh()
@@ -474,6 +508,53 @@ class App:
 
     def _set_voice_commands(self) -> None:
         self.dictation.on_command = self._obey if self.settings.voice_commands else None
+
+    def _set_experiments(self) -> None:
+        self.dictation.paste_sooner = self.settings.paste_sooner
+        self.dictation.on_words = self._show_words if self.settings.live_words else None
+        # Not in "hold" mode: with Ctrl and Win held down, pasting would be another shortcut.
+        phrases = self.settings.paste_phrases and self.settings.mode == "toggle"
+        self.dictation.paste_phrase = self._paste_phrase if phrases else None
+        self.dictation.only_new_words = phrases and self.settings.words_at_cursor
+
+    def _show_words(self, settled: str, rest: str) -> None:
+        self.overlay.words(settled, rest, self.dictation.only_new_words)
+
+    @property
+    def _at_cursor(self) -> bool:
+        return self.dictation.only_new_words and self.dictation.on_words is not None
+
+    def _switch_at_cursor(self) -> None:
+        if self._at_cursor:
+            self._change(words_at_cursor="off")
+        else:  # it is about words on their way into another program, so it needs both
+            self._change(
+                words_at_cursor="on", live_words="on", paste_phrases="on", mode="toggle"
+            )
+
+    def _paste_phrase(self, text: str, space: bool = True) -> bool:
+        if self.hotkey:
+            self.hotkey.wait_until_released()
+            if self.hotkey.chord.down & self.hotkey.chord.keys:
+                return False  # it is pasted with the next phrase
+        self._unsure = []  # none of that was an instruction
+        return self.paster.paste(text + " " if space else text)
+
+    def _switch_phrases(self) -> None:
+        if self.settings.paste_phrases and self.settings.mode == "toggle":
+            self._change(paste_phrases="off")
+        else:
+            self._change(paste_phrases="on", mode="toggle")
+
+    def _copy_timings(self) -> None:
+        import pyperclip
+
+        try:
+            pyperclip.copy("\n".join(self.dictation.timings))
+        except pyperclip.PyperclipException as e:
+            self._notify(f"Could not copy: {e}")
+            return
+        self._notify(f"Copied how long the last {len(self.dictation.timings)} dictations took.")
 
     def _microphone(self) -> Microphone:
         settings = self.settings
@@ -549,7 +630,9 @@ class App:
             self._unsure = []
             self.overlay.show("Wait, opening the microphone...", COLOURS[state])
         elif state == "recording":
-            self._say(f"Listening. {self.how_to_end}", COLOURS[state], meter=True)
+            # An answer means that an instruction was obeyed in the middle of a recording.
+            answer, self._answer = f"{self._answer} " if self._answer else "", ""
+            self._say(f"{answer}Listening. {self.how_to_end}", COLOURS[state], meter=True)
         elif state == "working":
             self._say("Got it. Writing it down...", COLOURS[state])
         elif state == "ready" and self._answer:

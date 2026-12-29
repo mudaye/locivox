@@ -48,11 +48,13 @@ _LANGUAGE_NAMES = {
     "hindi english": "hinglish",
     "hindi and english": "hinglish",
     "hindi with english": "hinglish",
+    "hindi and to english": "hinglish",
     "mixed marathi": "minglish",
     "marathi mixed": "minglish",
     "marathi english": "minglish",
     "marathi and english": "minglish",
     "marathi with english": "minglish",
+    "marathi and to english": "minglish",
     # How the small English model wrote these when it misheard them.
     "canada": "kannada",
     "tunnel": "tamil",
@@ -314,6 +316,40 @@ def looks_like_one(heard: str) -> bool:
         return False
     named = any(_is_locivox(" ".join(words[:size])) for size in (1, 2))
     return named or bool(_ATTEMPT.fullmatch(" ".join(words)))
+
+
+_FIRST = frozenset(
+    "switch switched twitch witch pitch change changed write right type use speak listen keep "
+    "leave turn turned stop undo undue what which show tell help hold old press voice "
+    "microphone mic please hey ok okay".split()
+)
+
+
+def may_become_one(heard: str) -> bool:
+    """Whether these first words could still turn into an instruction, and so must wait."""
+    words = _words(heard)
+    if len(words) >= 7:
+        return False
+    named = any(_is_locivox(" ".join(words[:size])) for size in (1, 2))
+    to = any(word in ("to", "too", "two", "tu", "in") for word in words[1:3])
+    return len(words) < 3 or named or to or words[0] in _FIRST or words[1] in _FIRST
+
+
+_TO = ("to", "too", "two", "tu", "the")
+LONGEST_SWITCH = 6  # words, as in "switch to Hindi and English please"
+
+
+def switch_starts(words: List[str]) -> Optional[int]:
+    """Where the last of these words may be "switch to Tamil", said right after other speech."""
+    for i in range(len(words) - 1, max(-1, len(words) - 1 - LONGEST_SWITCH), -1):
+        word, after = "".join(_words(words[i])), "".join(_words("".join(words[i + 1 : i + 2])))
+        alike = 1.0 if word in ("change", "changed") else _alike(word, "switch")
+        # "Which" and "pitch" are how a model may hear it, but only "to" makes that likely.
+        if alike >= (0.65 if after in _TO[:-1] else 0.72) and (not after or after in _TO):
+            return i
+        if word.endswith(("to", "tu")) and _alike(word, "switch to") >= 0.6:
+            return i
+    return None
 
 
 def describe_language(settings: Settings) -> str:

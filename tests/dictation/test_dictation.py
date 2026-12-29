@@ -42,7 +42,10 @@ class FakeMicrophone:
     def stop(self):
         pass
 
-    finish = prepare = stop
+    def finish(self, enough=None):
+        pass
+
+    prepare = stop
 
 
 class World:
