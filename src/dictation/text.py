@@ -16,7 +16,8 @@ from typing import Dict, List, Optional, Tuple
 from src.vocabulary import VocabularyManager
 
 FILLERS = frozenset(
-    "um umm ummm uh uhh uhhh uhm erm hmm hmmm mhm उम्म उम्मम अम्म हम्म हम्मम".split()
+    "um umm ummm uh uhh uhhh uhm erm hmm hmmm mhm उम्म उम्मम अम्म हम्म हम्मम "
+    "અમ અમ્મ અહ ઉમ્મ હમ્મ ಅಹ್ ಉಮ್ಮ್ ಹಮ್ಮ್ ಹ್ಮ್ அஹ் அஹ ஆஹ் ம்ம் ஹ்ம்".split()
 )
 # Doubling these in English is always a stumble. "That that" and "had had" can be right.
 STUTTERS = frozenset("the a an i to and of my we you it's i'm".split())
@@ -28,19 +29,38 @@ def _bare(word: str) -> str:
     return word.strip(EDGE).lower()
 
 
-# All but the two used for English vowels: Marathi writes them after a full vowel, as in "अॅप".
-_VOWEL_SIGNS = "[\u093e-\u0944\u0946-\u0948\u094a-\u094c]"
+# Devanagari, Gujarati, Tamil and Kannada, whose letters Unicode lays out in the same order.
+_SCRIPTS = (0x0900, 0x0A80, 0x0B80, 0x0C80)
 
 
-def _repair_devanagari(text: str) -> str:
+def _repair_vowels(text: str) -> str:
     """Two vowels on one letter, as in "आाना", are never valid. Keep the first."""
-    text = text.replace("अा", "आ")
-    text = re.sub(f"([अ-औ]){_VOWEL_SIGNS}+", r"\1", text)
-    return re.sub(f"({_VOWEL_SIGNS}){_VOWEL_SIGNS}+", r"\1", text)
+    # Tamil and Kannada have vowels that can be stored in two parts. Those are valid.
+    if re.search("[\u0b80-\u0bff\u0c80-\u0cff]", text):
+        text = unicodedata.normalize("NFC", text)
+    for start in _SCRIPTS:
+        if not any(start <= ord(c) < start + 0x80 for c in text):
+            continue
+        a, long_a, au = (chr(start + i) for i in (0x05, 0x06, 0x14))
+        # All but the two used for English vowels: Marathi writes them after a full vowel,
+        # as in "अॅप".
+        ranges = ((0x3E, 0x44), (0x46, 0x48), (0x4A, 0x4C))
+        signs = "[" + "".join(f"{chr(start + i)}-{chr(start + j)}" for i, j in ranges) + "]"
+        text = text.replace(a + chr(start + 0x3E), long_a)
+        text = re.sub(f"([{a}-{au}]){signs}+", r"\1", text)
+        if start == 0x0900:
+            text = re.sub(f"({signs}){signs}+", r"\1", text)
+        else:  # these models also double other marks
+            late = signs[:-1] + chr(start + 0x45) + chr(start + 0x49) + "]"
+            text = re.sub(f"({signs}){late}+", r"\1", text)
+            dot, halant = chr(start + 0x02), chr(start + 0x4D)
+            text = re.sub(f"{dot}[{dot}{late[1:]}+", dot, text)
+            text = re.sub(f"{halant}+(?={late}|{halant})", "", text)
+    return text
 
 
 def clean(text: str) -> str:
-    text = _repair_devanagari(text)
+    text = _repair_vowels(text)
     words: List[str] = []
     capitalise = False
     for word in text.split():

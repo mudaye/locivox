@@ -255,7 +255,8 @@ class App:
         for choice in SPOKEN:
             yield language(choice)
         yield item(
-            "Write Hindi and Marathi in Devanagari",
+            f"Write {LANGUAGES[self.settings.language].name} in "
+            f"{LANGUAGES[self.settings.language].script}",
             lambda: self._change(
                 script="latin" if self.settings.script == "devanagari" else "devanagari"
             ),

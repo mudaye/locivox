@@ -53,7 +53,7 @@ Locivox starts and in the tray menu.
   the tray menu. Locivox then also hears the half second before the keys. That stays in memory,
   is thrown away unless you dictate, and the microphone goes off after five unused minutes.
 - Names are hard to guess. List yours under *My names* in the tray menu: people in full, places,
-  products. In English, Locivox then listens for them. Hindi and Marathi cannot do this yet.
+  products. In English, Locivox then listens for them. The Indian languages cannot do this yet.
 - If first words go missing, choose *Test the microphone...* in the tray menu and count aloud. It
   finds the quickest way to open your microphone, and "Listening" then appears only once it can
   hear you. *Keep the microphone on* also catches words spoken together with the key press.
@@ -80,12 +80,23 @@ Each language starts on its first model and moves right only when that is an imp
 | Marathi | IndicConformer Marathi, Flex |
 | Hinglish | IndicConformer Hindi with Parakeet small, Hinglish Apex, Flex |
 | Minglish | IndicConformer Marathi with Parakeet small, Flex |
+| Gujarati | IndicConformer Gujarati with Parakeet small |
+| Kannada | IndicConformer Kannada with Parakeet small |
+| Tamil | IndicConformer Tamil with Parakeet small |
 
-### Latin letters or Devanagari
+Gujarati, Kannada and Tamil have one entry each, which also handles English mixed in. Each model
+is a download of about 190 MB. To test one on your own voice, run
+`python -m src.dictation setup` again and choose that language.
+
+### Latin letters or the language's own script
 
 Hindi and Marathi are written in Latin letters: "kal meeting hai", "mala udya meeting ahe". For
 Devanagari, tick *Write Hindi and Marathi in Devanagari* in the tray menu. In Devanagari,
 English words are written by sound ("मीटिंग"), unless you have Flex.
+
+Gujarati, Kannada and Tamil work the same way: "kale meeting chhe", "naale meeting ide",
+"naalaikku meeting irukku". The tray menu offers their own script while one of them is chosen.
+The choice is shared, so changing language keeps it.
 
 The IndicConformer models write only Devanagari, so Locivox converts it, and works out which
 words were English. That adds about 0.02 seconds. On recordings of mixed Hindi and
@@ -93,6 +104,12 @@ English, it gave 84% of the English words that the model had heard their right s
 turned 1% of the Hindi words into English ones. No recordings of mixed Marathi and English
 were found to test with. On written Marathi sentences with English words, the figures were 85%
 and under 1%. These models do not write punctuation or capitals.
+
+On 200 recordings of everyday speech in each of the newer languages, about 85% of the English words
+in Gujarati and Kannada and 80% in Tamil got their right spelling. On 120 other recordings each,
+about 2% of the native words wrongly became English ones. Claude judged both by eye, so treat
+them as estimates. To stop a common word from turning English, add it to `everyday-gu.txt`,
+`everyday-kn.txt` or `everyday-ta.txt` in `src/dictation/latin_data`.
 
 - If an English word comes out wrong, fix it with *Fix the last dictation* and tick *Always
   change*.
@@ -113,13 +130,19 @@ processor was a server's, so your timings will differ; Locivox measures your com
 | Indian English, technical lectures | Parakeet | 28% | 1.1 s |
 | Hindi | IndicConformer Hindi | 15% | 0.7 s |
 | Marathi | IndicConformer Marathi | 20% | 0.7 s |
+| Gujarati, read sentences | IndicConformer Gujarati | 16% | 0.5 s |
+| Kannada, read sentences | IndicConformer Kannada | 18% | 0.5 s |
+| Tamil, read sentences | IndicConformer Tamil | 26% | 0.5 s |
 | Hinglish | Hinglish Apex | not measured | 5.3 s, over the limit |
 
 For comparison, Whisper base got 20% and 37% of the English words wrong, in 1.0 to 1.2 s.
 Older processors, without the AVX-512 or VNNI instructions, take longer than this table.
 
-The English rows use 60 recordings each and the others 15 to 25. Spelling differences count as
-mistakes.
+The English, Gujarati, Kannada and Tamil rows use 60 recordings each and the others 15 to 25.
+Spelling differences count as mistakes. Kannada and Tamil join several words into one, so one wrong
+sound costs more there: in Kannada, 5% of the letters were wrong. In everyday speech, more words
+differ from the reference: 20% in Gujarati and 36 to 39% in Kannada and Tamil. Part of that is
+spoken forms that the reference spells formally.
 
 Hinglish used to start on another model, Hinglish Swift, which writes Latin letters and
 punctuation itself. The Hindi model with Parakeet small replaced it after this comparison on

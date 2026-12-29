@@ -47,6 +47,55 @@ def test_mixed_speech(language, written, expected):
     assert in_latin(written, language) == expected
 
 
+@pytest.mark.parametrize(
+    "language, written, expected",
+    [
+        (
+            "gu",
+            "કાલે ઓફિસમાં મીટિંગ છે પ્લીઝ બધાને કહી દેજો",
+            "kale officema meeting chhe please badhane kahi dejo",
+        ),
+        ("gu", "તમે મારો મેસેજ જોયો", "tame maro message joyo"),
+        ("kn", "ನಾಳೆ ಆಫೀಸಲ್ಲಿ ಮೀಟಿಂಗ್ ಇದೆ", "naale officealli meeting ide"),
+        ("kn", "ನನ್ನ ಮೊಬೈಲನ್ನು ನೋಡಿ", "nanna mobileannu nodi"),
+        ("ta", "நாளைக்கு ஆபீஸ்ல மீட்டிங் இருக்கு", "naalaikku officela meeting irukku"),
+        ("gu", "એ ઘરે ગયો", "e ghare gayo"),
+        ("kn", "ಸಾರಿಗೆ", "saarige"),
+        ("ta", "டாக்டர் வந்து பஸ் டைம் சொன்னாங்க", "doctor vanthu bus time sonnanga"),
+    ],
+)
+def test_other_scripts(language, written, expected):
+    assert in_latin(written, language) == expected
+
+
+@pytest.mark.parametrize(
+    "language, word, latin",
+    [
+        ("gu", "આવજો", "aavjo"),
+        ("gu", "હતું", "hatu"),
+        ("kn", "ಹೇಗಿದ್ದೀರಾ", "hegiddira"),
+        ("kn", "ಸಂಸ್ಥೆ", "samsthe"),
+        # One Tamil letter is K, G or part of NG, and so on for the others.
+        ("ta", "வாங்க", "vaanga"),
+        ("ta", "அவர்கள்", "avargal"),
+        ("ta", "பார்க்கலாம்", "paarkkalam"),
+        ("ta", "போய்", "poi"),
+    ],
+)
+def test_spelling_in_other_scripts(language, word, latin):
+    assert spell(word, language) == latin
+
+
+def test_languages_can_be_written_in_their_own_script():
+    for language, text in (
+        ("gujarati", "મીટિંગ છે"),
+        ("kannada", "ಮೀಟಿಂಗ್ ಇದೆ"),
+        ("tamil", "மீட்டிங் இருக்கு"),
+    ):
+        assert tidy(text, LANGUAGES[resolve(language, "devanagari")]) == text
+        assert tidy(text, LANGUAGES[resolve(language)]).startswith("meeting ")
+
+
 def test_words_that_exist_in_both_languages_follow_their_neighbours():
     assert in_latin("मला वाटतं तो घरी आला", "mr").split()[2] == "to"
     assert in_latin("आई घरी आहे", "mr").split()[0] == "aai"  # mother
@@ -127,6 +176,8 @@ def test_mostly_english():
     assert not mostly_english("कल मीटिंग है तो मैं ऑफिस जाऊंगा", "hi")
     assert not mostly_english("ओके थैंक यू", "hi")  # too short to tell
     assert not mostly_english("", "mr")
+    assert mostly_english("ವಿ ಕ್ಯಾನ್ ಸೀ ಪೀಪಲ್ ಸ್ಟ್ಯಾಂಡಿಂಗ್ ನಿಯರ್ ದ ಬಸ್", "kn")
+    assert not mostly_english("ನಾಳೆ ಮೀಟಿಂಗ್ ಇದೆ ಆಫೀಸಿಗೆ ಬನ್ನಿ", "kn")
 
 
 def test_common_hindi_spellings():

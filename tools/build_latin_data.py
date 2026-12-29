@@ -1,6 +1,6 @@
 """
-Builds src/dictation/latin_data, which src/dictation/latin.py uses to write Hindi and
-Marathi in Latin letters. Only needed to change that data.
+Builds src/dictation/latin_data, which src/dictation/latin.py uses to write Indian
+languages in Latin letters. Only needed to change that data.
 
     pip install pyarrow numpy
     python tools/build_latin_data.py FOLDER
@@ -17,6 +17,7 @@ FOLDER holds these downloads. Their licences are in src/dictation/latin_data/REA
 from __future__ import annotations
 
 import collections
+import difflib
 import gzip
 import math
 import multiprocessing
@@ -33,7 +34,13 @@ from src.dictation.latin import DATA, encode, skeleton, spell  # noqa: E402
 VOCABULARY = 40_000
 MIN_PAIR = 6  # times two words must follow each other to be kept
 TOKEN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?|[.!?;:,\n]")
-DEVANAGARI = re.compile("[\u0900-\u0963\u0970-\u097f\u200d]+")
+WORDS = {  # what a word is written with
+    "hi": re.compile("[\u0900-\u0963\u0970-\u097f\u200d]+"),
+    "mr": re.compile("[\u0900-\u0963\u0970-\u097f\u200d]+"),
+    "gu": re.compile("[\u0a81-\u0ae3]+"),
+    "kn": re.compile("[\u0c81-\u0ce3]+"),
+    "ta": re.compile("[\u0b82-\u0bd7]+"),
+}
 
 # English sounds as Indian speakers usually say them, in the letters of latin.SOUNDS.
 ARPABET = {
@@ -152,6 +159,60 @@ def english(folder: Path) -> None:
     print(len(vocabulary), "English words,", len(kept), "pairs")
 
 
+def plain(latin: str, language: str) -> str:
+    """Without the choices that differ from person to person: "aapanaa" is "apana"."""
+    latin = re.sub("aa+|ee+|oo+", lambda m: {"a": "a", "e": "i", "o": "u"}[m[0][0]], latin)
+    if language == "gu":
+        return re.sub("a$", "", latin.replace("oae", "oe")) or latin
+    if language == "ta":
+        latin = latin.replace("ae", "e").replace("oa", "o")
+    return latin.replace("thth", "th").replace("chch", "cch")
+
+
+def alike(latin: str, guess: str) -> bool:
+    """False for the few spellings that belong to another word of the sentence."""
+    forms = []
+    for word in (latin, guess):
+        for pattern, sound in (("ph", "f"), ("x", "ks"), ("[cq]", "k"), ("w", "v"), ("ee|y", "i")):
+            word = re.sub(pattern, sound, word)
+        forms.append(re.sub(r"(.)\1+", r"\1", word))
+    return difflib.SequenceMatcher(None, *forms).ratio() >= 0.5
+
+
+def usual(options: collections.Counter, guess: str, language: str) -> str:
+    """
+    What most people type, in the style that `spell` uses. A few formal typists wrote much of
+    this data and doubled every long vowel, so spellings are compared without that.
+    """
+    options = {o: n for o, n in options.items() if alike(o, guess)}
+    if not options:
+        return guess
+    # A borrowed word keeps its own spelling: "કોફી" is "coffee", not "kofi".
+    borrowed = max(sorted(options), key=lambda o: (o in ENGLISH, options[o]))
+    common = options[borrowed] >= 0.3 * sum(options.values())
+    if borrowed in ENGLISH and len(borrowed) > 3 and common:
+        return borrowed
+    groups = collections.Counter()
+    for latin, times in options.items():
+        groups[plain(latin, language)] += times
+    if groups[plain(guess, language)] >= 0.4 * max(groups.values()):
+        return guess
+    group = max(sorted(groups), key=groups.get)
+    if groups[group] < 2:
+        return guess
+    best = max(sorted(o for o in options if plain(o, language) == group), key=options.get)
+    best = best if best in ("ee", "oo") else plain(best, language) or best
+    return "a" + best if guess.startswith("aa") and re.match("a(?!a)", best) else best
+
+
+def english_words() -> frozenset:
+    with np.load(DATA / "english.npz") as data:
+        return frozenset(data["words"].tobytes().decode().lower().split("\n"))
+
+
+ENGLISH: frozenset = frozenset()
+
+
 def native(folder: Path, language: str) -> None:
     dakshina = folder / "dakshina_dataset_v1.0" / language
     spellings = collections.defaultdict(collections.Counter)
@@ -164,20 +225,24 @@ def native(folder: Path, language: str) -> None:
     file = dakshina / "romanized" / f"{language}.romanized.rejoined.aligned.cased_nopunct.tsv"
     for line in file.read_text(encoding="utf-8").splitlines():
         word, _, latin = line.partition("\t")
-        if DEVANAGARI.fullmatch(word) and re.fullmatch("[A-Za-z]+", latin):
+        if WORDS[language].fullmatch(word) and re.fullmatch("[A-Za-z]+", latin):
             spellings[word][latin.lower()] += 1
 
     seen = collections.Counter()
     file = f"{language}.wiki-filt.train.text.shuf.txt.gz"
     with gzip.open(dakshina / "native_script_wikipedia" / file, "rt", encoding="utf-8") as lines:
         for line in lines:
-            seen.update(DEVANAGARI.findall(line))
+            seen.update(WORDS[language].findall(line))
     total = sum(seen.values())
 
     rows = []
     for word in sorted({*spellings, *(w for w, n in seen.items() if n >= 5)}):
         guess = spell(word, language)
         options = spellings.get(word)
+        if options and language in ("gu", "kn", "ta"):
+            best = usual(options, guess, language)
+            rows.append(f"{word}\t{'' if best == guess else best}\t{seen[word]}")
+            continue
         # Among equally common spellings, prefer the plainest.
         best = max(options, key=lambda o: (options[o], o == guess, -len(o), o)) if options else ""
         if language == "mr" and word.endswith("ं"):
@@ -193,5 +258,6 @@ if __name__ == "__main__":
     DATA.mkdir(exist_ok=True)
     source = Path(sys.argv[1])
     english(source)
-    for code in ("hi", "mr"):
+    ENGLISH = english_words()
+    for code in WORDS:
         native(source, code)
