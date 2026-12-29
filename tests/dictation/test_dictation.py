@@ -316,6 +316,14 @@ def test_command_is_obeyed_and_not_typed(world):
     assert world.pasted == ["स्विच"]
 
 
+def test_command_that_only_the_indian_model_understands(world):
+    world.dictation.on_command = lambda text: text == "switch to marathi"
+    world.says.update({"parakeet-small": "Such a Mercedes", "indic-hi": "स्विच टू मराठी"})
+    world.dictation.prepare("hindi")
+    world.dictate(speech(2), "hindi")
+    assert world.pasted == []
+
+
 def test_long_speech_is_not_checked_for_commands(world):
     world.dictation.on_command = lambda text: True
     world.dictation.prepare("hindi")
@@ -325,7 +333,7 @@ def test_long_speech_is_not_checked_for_commands(world):
 
 def test_dictation_works_without_the_model_for_commands(world):
     world.store.missing.add("parakeet-small")
-    world.dictation.on_command = lambda text: True
+    world.dictation.on_command = lambda text: False
     world.dictation.prepare("hindi")
     world.dictate(speech(2), "hindi")
     assert world.pasted == ["hello there"] and "Voice commands" in " ".join(world.messages)

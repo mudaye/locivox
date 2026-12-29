@@ -3,6 +3,7 @@ import pytest
 from src.dictation import app as app_module
 from src.dictation import engines
 from src.dictation.commands import understand
+from src.dictation.latin import in_latin
 from src.dictation.settings import Settings
 from src.dictation.store import ModelStore
 from tests.dictation.test_audio import speech
@@ -88,6 +89,16 @@ def test_misheard_commands(text, expected):
         "Which language is best for this?",
         "Muslims in India.",
         "Type that.",
+        "Go to Canada.",
+        "To Canada.",
+        "Translate to Hindi.",
+        "Welcome to Kannada.",
+        "Which to choose.",
+        "Much to do.",
+        "Off to work.",
+        "The voice of the people.",
+        "What are his commands?",
+        "Are the settings right?",
         "What can I say?",
         "Undo that.",
     ],
@@ -118,6 +129,32 @@ def test_ordinary_speech_is_typed(text):
 )
 def test_commands_as_a_real_person_was_heard(text, expected):
     assert heard(text) == expected
+
+
+# The Hindi and Marathi models' version of the same commands, some with the start cut off.
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("स्विच टू मलियाला", "missing"),
+        ("पिच टू मलयालम", "missing"),
+        ("कुछ तु मराठी", {"language": "marathi"}),
+        ("टू मराठी", {"language": "marathi"}),
+        ("स्विच टू मराठी", {"language": "marathi"}),
+        ("होल् टू तॉप", {"mode": "hold"}),
+        ("टर्न ऑफ वॉइस कमड", {"voice_commands": "off"}),
+        ("टर्न ऑफ व्हॉइस कमांडस", {"voice_commands": "off"}),
+        ("किप थे मायक्रोफोन ऑफ", {"microphone_stays_on": "off"}),
+        ("व्हाट ऑरथे सेटिंग्स", "settings"),
+        ("कुछ तो बोलो", None),
+        ("कल मीटिंग है", None),
+        ("मुझे मराठी आती है", None),
+        ("माइक्रोफोन कहाँ है", None),
+        ("ऐकू येतय का", None),
+    ],
+)
+@pytest.mark.parametrize("code", ["hi", "mr"])
+def test_commands_as_the_indian_models_hear_them(text, expected, code):
+    assert heard(in_latin(text, code)) == expected
 
 
 def test_own_script_as_a_real_person_was_heard():
@@ -233,3 +270,15 @@ def test_possible_command_is_typed_with_a_hint(app):
 def test_undo_after_a_question(app):
     app.say("What are the settings?")
     assert app.say("Undo.") == "There is nothing to undo."
+
+
+def test_what_was_heard_can_be_copied(app, monkeypatch):
+    import pyperclip
+
+    copied = []
+    monkeypatch.setattr(pyperclip, "copy", copied.append)
+    app.say("Keep a microphone off.")
+    app.say("See you tomorrow.")
+    app.say("Switch to Tamil.")
+    app._copy_heard()
+    assert copied == ["Keep a microphone off.\nSee you tomorrow."]

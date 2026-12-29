@@ -21,7 +21,7 @@ from src.dictation.audio import CONNECTING, RATE, Segmenter, has_speech, level_o
 from src.dictation.catalog import LANGUAGES, MODELS, ModelSpec
 from src.dictation.commands import HINTS, LONGEST
 from src.dictation.ladder import Ladder
-from src.dictation.latin import tidy
+from src.dictation.latin import in_latin, tidy
 from src.dictation.store import ModelStore
 from src.dictation.text import Vocabulary
 
@@ -108,8 +108,8 @@ class Dictation:
         self.recent: Dict[str, Deque[np.ndarray]] = {}
         self.last_used = clock()
         self.fade = 0.0  # seconds after the key press before this microphone can be heard
-        # Given what an English model heard. Returns True if it was an instruction to Locivox,
-        # which is then not typed. None while spoken instructions are off.
+        # Given what a model heard, in Latin letters. Returns True if it was an instruction to
+        # Locivox, which is then not typed. None while spoken instructions are off.
         self.on_command: Optional[Callable[[str], bool]] = None
         self._command_engine: Optional[engines.Engine] = None
         self._take: Optional[_Take] = None
@@ -286,11 +286,14 @@ class Dictation:
         return engine
 
     def _is_command(self, take: _Take, text: str = "") -> bool:
-        """Whether this was an instruction, which has then been carried out."""
+        """
+        Whether this was an instruction, which has then been carried out. `text` is what the
+        language's own model wrote. Without it, an English model listens.
+        """
         if self.on_command is None or len(self.last_audio) > LONGEST * RATE:
             return False
-        if take.language == "english":
-            return bool(text) and self.on_command(text)
+        if text:
+            return self.on_command(in_latin(text, LANGUAGES[take.language].code))
         if self._command_engine is None or not has_speech(self.last_audio):
             return False
         heard = self._command_engine.transcribe(
@@ -332,7 +335,7 @@ class Dictation:
             self.on_state("ready")
             self.notify(self._why_nothing(take))
             return
-        if take.language == "english" and self._is_command(take, text):
+        if self._is_command(take, text):
             return
         pasted = self.deliver(text)
         took = self.clock() - take.released_at

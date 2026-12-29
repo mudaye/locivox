@@ -1,9 +1,12 @@
 """
 Spoken instructions to Locivox itself, such as "switch to Tamil".
 
-They are always English, and always heard by an English model, whichever language is
-being dictated. A dictation is an instruction only if all of it is one, so "we should
-switch to Tamil" is typed as usual. They may start with "Locivox", but only the few that
+They are always English, and heard by an English model whichever language is being
+dictated. The model for that language gets a second try: to the Hindi one, an Indian accent
+is no obstacle, and "स्विच टू मराठी" is easy to turn back into English.
+
+A dictation is an instruction only if all of it is one, so "we should switch to Tamil" is
+typed as usual. They may start with "Locivox", but only the few that
 people might well dictate word for word, such as "write in Hindi", have to: many cannot
 say the name so that a model hears it. For the rest, "type that" brings the words back.
 """
@@ -107,11 +110,15 @@ _SWITCH = re.compile(
     r"(?:(?:\w+ )?(?:the |my )?language to|(?:change|changed) to"
     r"|(?:s?witch|switched|twitch) (?:to|the|too|two)) (.+)"
 )
+# The start of the first word is easily lost, and "switch" then becomes "pitch" or "kuch".
+# With nothing else but the name of a language, it is still clear what was meant.
+_SWITCH_CUT = re.compile(r"(?:(?:\w{0,2}[iu]t?ch+|kutch|kuchh) )?(?:to|too|two|tu) (.+)")
+_GUESSES = ("canada", "tunnel", "tumble")  # words of their own, so not without "switch"
 _SWITCH_NAMED = re.compile(
     r"(?:write in|type in|speak|speak in|use|listen for|listen to|listen in) (.+)"
 )
 _WRITE = r"(?:\w+ ){0,2}(?:write|right|wright|white|fight|byte|bite|type) (?:in|into|and)"
-_SCRIPT = re.compile(rf"(?:{_WRITE}|use|switch to|change to) (.+?) (?:script|letters|alphabet)")
+_SCRIPT = re.compile(rf"(?:{_WRITE}|in|use|switch to|change to) (.+?) (?:script|letters|alphabet)")
 _WRITE_IN = re.compile(rf"{_WRITE} (.+)")
 _LATIN = ("latin", "roman", "english", "the latin", "the english", "the roman")
 _OWN = (
@@ -120,11 +127,16 @@ _OWN = (
 ).split("|")
 _UNDO = re.compile(r"(?:undo|undue|and do|i do)(?: that| it)?|(?:go|switch|change) (?:it )?back")
 _TYPE = re.compile(r"(?:just )?type (?:it|that|this)")
-_OFF = re.compile(r"(?:turn|turned|switch|switched) off (?:the )?voice (?:commands?|control)")
+_NO = r"(?:off|of)"
+_VOICE = r"(?:the )?(?:voice|boys|wise|vice|his) (?:commands?|commanders|control|calmed)"
+_OFF = re.compile(
+    rf"(?:turn|turned|switch|switched|stop) (?:{_NO} )?{_VOICE}|off {_VOICE}"
+    rf"|(?:(?:turn|switch) )?{_VOICE} {_NO}"
+)
 
 _SETTINGS = r"(?:settings?|sittings?|ceilings?)"
 _QUESTION = re.compile(
-    r"(?:(?:what|which)(?:s| is| are)?|show(?: me)?|tell me)(?: the| my| your| all)*"
+    r"(?:(?:what|which)(?:s| is| are)?|are|show(?: me)?|tell me)(?: the| my| your| all)*"
     rf"(?: current)?(?: dictation| detition| decision| voice)? {_SETTINGS}(?: now)?"
     r"|(?:what|which)(?:s| is)?(?: the| my| your)?(?: current)? (?:language|script|mode|model)"
     r"(?: is| are| am| this| that| it| you| i| on| in| now| set| using| active| selected)*"
@@ -137,17 +149,20 @@ _DO = r"(?:keep|leave|turn|turned|switch|give|put)"
 _CHANGES: Tuple[Tuple["re.Pattern", Dict[str, str]], ...] = (
     (
         re.compile(
-            rf"{_DO} {_MICROPHONE} off|(?:turn|turned|switch) off {_MICROPHONE}"
+            rf"(?:{_DO} )?{_MICROPHONE} {_NO}|(?:(?:turn|turned|switch) )?{_NO} {_MICROPHONE}"
             rf"|(?:do not|dont|stop) (?:keep|keeping|leave|leaving) {_MICROPHONE} on"
         ),
         {"microphone_stays_on": "off"},
     ),
     (
-        re.compile(rf"{_DO} {_MICROPHONE} on|(?:turn|turned|switch) on {_MICROPHONE}"),
+        re.compile(rf"(?:{_DO} )?{_MICROPHONE} on|(?:turn|turned|switch) on {_MICROPHONE}"),
         {"microphone_stays_on": "on"},
     ),
     (
-        re.compile(r"(?:use )?h?old(?: the keys?)? (?:to|in) (?:talk|speak|dictate)|hold mode"),
+        re.compile(
+            r"(?:use )?(?:h?old|hole?|whole)(?: the keys?)? (?:to|in) (?:talk|top|speak|dictate)"
+            r"|hold mode"
+        ),
         {"mode": "hold"},
     ),
     (
@@ -197,6 +212,12 @@ def _instruction(words: str, settings: Settings, named: bool, can_undo: bool) ->
             return Command("change", {"language": language})
         missing = _missing(match[1])
         return Command("missing", language=missing) if missing else None
+    cut = _SWITCH_CUT.fullmatch(words)
+    if cut and cut[1] not in _GUESSES:
+        language, missing = _language(cut[1]), _missing(cut[1])
+        if language:
+            return Command("change", {"language": language})
+        return Command("missing", language=missing) if missing else None
     if _QUESTION.fullmatch(words):
         return Command("settings")
     if _HELP.fullmatch(words) or (named and _HELP_NAMED.fullmatch(words)):
@@ -230,7 +251,7 @@ def _once(heard: str, settings: Settings, can_undo: bool) -> Optional[Command]:
 
 
 def understand(heard: str, settings: Settings, can_undo: bool = False) -> Optional[Command]:
-    """The instruction in what the English model heard, or None if it is to be typed."""
+    """The instruction in what a model heard, or None if it is to be typed."""
     command = _once(heard, settings, can_undo)
     if command:
         return command
