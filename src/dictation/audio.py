@@ -141,6 +141,16 @@ class Segmenter:
             self._cuts += 1
             return pending[:cut]
 
+    def cut(self, number: int, at: int) -> Optional[np.ndarray]:
+        """End segment `number` here, unless that has already happened."""
+        with self._lock:
+            if number != self._cuts:
+                return None
+            pending = np.concatenate(self._parts)
+            self._parts, self._length, self._checked = [pending[at:]], len(pending) - at, 0
+            self._cuts += 1
+            return pending[:at]
+
     def finish(self) -> np.ndarray:
         with self._lock:
             rest = np.concatenate(self._parts) if self._parts else np.zeros(0, np.float32)

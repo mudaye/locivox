@@ -435,6 +435,11 @@ class App:
                     checked=lambda _: self.settings.paste_sooner,
                 ),
                 item(
+                    f"Paste each phrase when I pause (press {keys} to start and to stop)",
+                    self._switch_phrases,
+                    checked=lambda _: self.dictation.paste_phrase is not None,
+                ),
+                item(
                     "Show the words while I speak",
                     lambda: self._change(live_words="off" if self.settings.live_words else "on"),
                     checked=lambda _: self.settings.live_words,
@@ -490,6 +495,22 @@ class App:
     def _set_experiments(self) -> None:
         self.dictation.paste_sooner = self.settings.paste_sooner
         self.dictation.on_words = self.overlay.words if self.settings.live_words else None
+        # Not in "hold" mode: with Ctrl and Win held down, pasting would be another shortcut.
+        phrases = self.settings.paste_phrases and self.settings.mode == "toggle"
+        self.dictation.paste_phrase = self._paste_phrase if phrases else None
+
+    def _paste_phrase(self, text: str) -> bool:
+        if self.hotkey:
+            self.hotkey.wait_until_released()
+            if self.hotkey.chord.down & self.hotkey.chord.keys:
+                return False  # it is pasted with the next phrase
+        return self.paster.paste(text + " ")
+
+    def _switch_phrases(self) -> None:
+        if self.settings.paste_phrases and self.settings.mode == "toggle":
+            self._change(paste_phrases="off")
+        else:
+            self._change(paste_phrases="on", mode="toggle")
 
     def _copy_timings(self) -> None:
         import pyperclip

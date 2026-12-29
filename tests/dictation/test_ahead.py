@@ -1,5 +1,9 @@
 """The experiments: pasting sooner, words while speaking, and models built for live speech."""
 
+import sys
+import time
+import types
+
 import numpy as np
 import pytest
 
@@ -7,6 +11,7 @@ from src.dictation import ahead, live_models
 from src.dictation.audio import RATE
 from src.dictation.catalog import MODELS
 from src.dictation.clips import Clip
+from src.dictation.keyboard import Paster
 from src.dictation.live_models import LIVE, Score, measure, verdict
 from src.dictation.settings import Settings
 from tests.dictation.test_audio import noise, speech
@@ -116,3 +121,70 @@ def test_commands_are_heard_in_a_pause_too(world):  # noqa: F811
     world.says["parakeet-small"] = "switch to Tamil"
     slowly(world, noise(0.5), speech(2), noise(0.5), language="hindi")
     assert heard == ["switch to Tamil"] and world.calls == [] and world.pasted == []
+
+
+def phrases(world, **options):  # noqa: F811
+    typed = []
+    world.dictation.paste_phrase = lambda text: typed.append(text) or options.get("works", True)
+    return typed
+
+
+def test_phrases_are_pasted_at_pauses(world):  # noqa: F811
+    typed = phrases(world)
+    slowly(world, noise(0.5), speech(3), noise(1), speech(3), noise(1), speech(2))
+    assert typed == ["hello there"] * 2
+    assert world.pasted == ["hello there"]  # the last one, when the keys are pressed again
+    assert world.dictation.last.text == "hello there hello there hello there"
+
+
+def test_nothing_is_pasted_twice_after_the_last_phrase(world):  # noqa: F811
+    typed = phrases(world)
+    slowly(world, speech(3), noise(1.5))
+    assert typed == ["hello there"] and world.pasted == []
+    assert world.states[-1] == "ready" and not world.messages[1:]
+
+
+def test_a_phrase_that_could_not_be_pasted_comes_later(world):  # noqa: F811
+    phrases(world, works=False)
+    slowly(world, speech(3), noise(1), speech(3), noise(1))
+    assert world.pasted == ["hello there hello there"]
+
+
+def test_a_short_start_waits_for_more(world):  # noqa: F811
+    typed = phrases(world)
+    slowly(world, speech(1), noise(1), speech(3), noise(1))
+    assert typed == ["hello there"]
+
+
+def test_a_possible_command_is_not_typed(world):  # noqa: F811
+    typed = phrases(world)
+    world.dictation.on_command = lambda text: True
+    slowly(world, speech(3), noise(1))
+    assert typed == [] and world.pasted == []
+
+
+def test_cancelling_leaves_the_rest_out(world):  # noqa: F811
+    typed = phrases(world)
+    world.dictation.prepare("english")
+    world.dictation.wait()
+    world.dictation.start("english")
+    world.microphone.say(speech(3))
+    world.dictation.cancel()
+    world.dictation.wait()
+    assert typed == [] and world.pasted == []
+
+
+def test_the_clipboard_survives_two_quick_pastes(monkeypatch):
+    clipboard = ["mine"]
+    fake = types.SimpleNamespace(
+        copy=lambda text: clipboard.append(text),
+        paste=lambda: clipboard[-1],
+        PyperclipException=RuntimeError,
+    )
+    monkeypatch.setitem(sys.modules, "pyperclip", fake)
+    paster = Paster()
+    paster.RESTORE_AFTER = 0.2
+    monkeypatch.setattr(paster, "_press_keys", lambda: True)
+    assert paster.paste("one ") and paster.paste("two ")
+    time.sleep(0.4)
+    assert clipboard == ["mine", "one ", "two ", "mine"]

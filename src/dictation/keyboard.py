@@ -9,7 +9,7 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Optional
 
 logger = logging.getLogger("locivox.dictation.keyboard")
 
@@ -146,15 +146,22 @@ class Paster:
 
     def __init__(self, keys: str = "ctrl+v"):
         self.keys = keys
+        self._restoring: Optional[threading.Timer] = None
+        self._previous = ""  # the person's own clipboard, while a paste is under way
 
     def paste(self, text: str) -> bool:
         """Returns False if the text could only be left on the clipboard."""
         import pyperclip
 
-        try:
-            previous = pyperclip.paste()
-        except pyperclip.PyperclipException:
-            previous = ""
+        restoring, self._restoring = self._restoring, None
+        if restoring is not None and restoring.is_alive():
+            restoring.cancel()  # another paste follows closely: do not mistake ours for theirs
+            previous = self._previous
+        else:
+            try:
+                previous = pyperclip.paste()
+            except pyperclip.PyperclipException:
+                previous = ""
         pyperclip.copy(text)
         time.sleep(0.05)
         if not self._press_keys():
@@ -163,6 +170,7 @@ class Paster:
             timer = threading.Timer(self.RESTORE_AFTER, self._restore, (text, previous))
             timer.daemon = True
             timer.start()
+            self._restoring, self._previous = timer, previous
         return True
 
     @staticmethod

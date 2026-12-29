@@ -9,13 +9,14 @@ import sys
 import threading
 import time
 
+import numpy as np
 import pytest
 
 from src.dictation import app as app_module
 from src.dictation import engines
 from src.dictation.settings import Settings
 from src.dictation.store import ModelStore
-from tests.dictation.test_audio import speech
+from tests.dictation.test_audio import noise, speech
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="needs a Windows desktop")
 
@@ -167,6 +168,38 @@ def test_press_once_to_start_and_again_to_stop(app, editor):
     assert app.state == "recording"  # letting go did not stop it
     press()
     editor.wait_for((True, "kal meeting hai, कल "))
+
+
+def test_phrases_are_pasted_while_still_recording(app, editor, monkeypatch):
+    from pynput.keyboard import Controller, Key
+
+    def talk(on_audio):
+        def run():
+            sound = np.concatenate([speech(3), noise(1.5)])
+            for i in range(0, len(sound), 800):
+                on_audio(sound[i : i + 800])
+                time.sleep(0.05)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    monkeypatch.setattr(app.dictation.microphone, "start", talk)
+    menu = {str(i): i for i in app.icon.menu.items}
+    experiments = {str(i): i for i in menu["Experiments"].submenu.items}
+    experiments["Paste each phrase when I pause (press Ctrl+Win to start and to stop)"](app.icon)
+    wait_until(lambda: app.state == "ready" and app.dictation.paste_phrase is not None)
+    keyboard = Controller()
+
+    def press():
+        with keyboard.pressed(Key.ctrl, Key.cmd):
+            time.sleep(0.1)
+
+    press()
+    editor.wait_for((True, "kal meeting hai, कल "))
+    assert app.state == "recording"  # the paste did not end it
+    press()
+    wait_until(lambda: app.state == "ready")
+    time.sleep(0.5)
+    editor.wait_for((True, "kal meeting hai, कल "))  # and nothing came twice
 
 
 def test_tap_explains_itself(app, editor, monkeypatch):

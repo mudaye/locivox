@@ -242,6 +242,7 @@ Change one with `python -m src.dictation set NAME VALUE`, then restart Locivox.
 | `microphone_stays_on` | `off` | Listen between dictations, to catch the first word |
 | `voice_commands` | `off` | Obey instructions such as "switch to Tamil" |
 | `paste_sooner` | `off` | Experiment: read speech during pauses. See below |
+| `paste_phrases` | `off` | Experiment: paste at each pause. Needs `mode` to be `toggle` |
 | `live_words` | `off` | Experiment: show the words while you speak. See below |
 | `microphone` | system default | Part of a name from `python -m src.dictation microphones` |
 | `models_dir` | app data | Where models are kept |
@@ -255,9 +256,16 @@ Locivox works as it did before, with the same models.
   a late last word once you have been quiet for 0.35 seconds. If anything follows the pause, it
   reads the speech again, so no word is left out. In steady noise it hears no pauses, and works
   as usual.
+- **Paste each phrase when I pause.** The text goes into your app while you are still talking: each
+  time you are quiet for 0.6 seconds, the phrase you just said is pasted. Press the keys once to
+  start and again to stop. Holding them cannot work, because pasting is itself a shortcut, and
+  with Ctrl and Win held down it would be a different one. So this option switches Locivox to
+  pressing. Each phrase goes to the window in front at that moment, and what has been pasted is
+  not corrected later. With voice commands on, nothing is pasted in the first 8 seconds, as it
+  may be a command.
 - **Show the words while I speak.** The model reads your speech again about once a second, or
   less often if it is slow, and shows the words in the status window. White words are settled and
-  grey ones may change. Only the final text is typed into your document. There is no status
+  grey ones may change. They are not typed into your document from there. There is no status
   window on macOS, so this does nothing there.
 - **Copy how long the last dictations took.** This splits each wait into listening on,
   recognising and pasting. It holds no text.
@@ -274,6 +282,10 @@ Measured in real time with a simulated microphone on one server core. The keys w
 | Processor busy while speaking | 8 to 12% | 12 to 17% | 31 to 37% | 32 to 39% |
 
 The longest waits come from letting go while a reading is under way, which then has to end first.
+
+Pasting by phrase was tried on recordings joined in pairs with a one-second pause. Words wrong,
+read as a whole and by phrase: English 2% and 2% (20 pairs), Hindi 15% and 14% (16), Marathi 29%
+and 22% (7).
 
 ### Models built for live speech
 

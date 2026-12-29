@@ -14,6 +14,8 @@ from src.dictation.audio import FRAME, RATE, loudness, soft_level
 
 PAUSE = 0.2  # seconds of quiet that make it worth reading what there is
 SETTLED = 0.35  # seconds of quiet after which no late last word is expected
+PHRASE = 0.6  # seconds of quiet that end a phrase, which can then be pasted
+SHORTEST_PHRASE = 2.0  # seconds; anything less waits for more, as models need some context
 LOOK_EVERY = RATE // 10  # samples between looks at new sound
 WORDS_EVERY = 1.0  # seconds between updates of the words on screen
 SHARE = 0.25  # the most of the time that updates may take, as the final text waits for them
