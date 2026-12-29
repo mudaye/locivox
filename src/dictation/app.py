@@ -435,7 +435,7 @@ class App:
                     checked=lambda _: self.settings.paste_sooner,
                 ),
                 item(
-                    f"Paste each phrase when I pause (press {keys} to start and to stop)",
+                    f"Paste while I speak (press {keys} to start and to stop)",
                     self._switch_phrases,
                     checked=lambda _: self.dictation.paste_phrase is not None,
                 ),
@@ -504,6 +504,7 @@ class App:
             self.hotkey.wait_until_released()
             if self.hotkey.chord.down & self.hotkey.chord.keys:
                 return False  # it is pasted with the next phrase
+        self._unsure = []  # none of that was an instruction
         return self.paster.paste(text + " ")
 
     def _switch_phrases(self) -> None:
@@ -596,7 +597,9 @@ class App:
             self._unsure = []
             self.overlay.show("Wait, opening the microphone...", COLOURS[state])
         elif state == "recording":
-            self._say(f"Listening. {self.how_to_end}", COLOURS[state], meter=True)
+            # An answer means that an instruction was obeyed in the middle of a recording.
+            answer, self._answer = f"{self._answer} " if self._answer else "", ""
+            self._say(f"{answer}Listening. {self.how_to_end}", COLOURS[state], meter=True)
         elif state == "working":
             self._say("Got it. Writing it down...", COLOURS[state])
         elif state == "ready" and self._answer:

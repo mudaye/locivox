@@ -46,7 +46,7 @@ class Settings:
     voice_commands: bool = False  # "switch to Tamil" changes the language instead of being typed
     paste_sooner: bool = False  # experiment: read speech during pauses, before the keys are up
     live_words: bool = False  # experiment: show the words while they are spoken
-    paste_phrases: bool = False  # experiment: paste at each pause. Needs mode "toggle"
+    paste_phrases: bool = False  # experiment: paste while speaking. Needs mode "toggle"
     models_dir: str = field(default_factory=lambda: str(data_dir() / "models"))
 
     def __post_init__(self) -> None:

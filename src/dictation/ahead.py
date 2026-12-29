@@ -17,6 +17,8 @@ SETTLED = 0.35  # seconds of quiet after which no late last word is expected
 PHRASE = 0.6  # seconds of quiet that end a phrase, which can then be pasted
 SHORTEST_PHRASE = 2.0  # seconds; anything less waits for more, as models need some context
 LOOK_EVERY = RATE // 10  # samples between looks at new sound
+TYPE_EVERY = 0.6  # the same, when they are also pasted: a word needs two readings for that
+TYPE_SHARE = 0.5  # and with more of the processor, as little is left to do at the end
 WORDS_EVERY = 1.0  # seconds between updates of the words on screen
 SHARE = 0.25  # the most of the time that updates may take, as the final text waits for them
 
@@ -79,6 +81,26 @@ def agreed(before: List[str], now: List[str]) -> Tuple[str, str]:
     while same < min(len(before), len(now)) and _plain(before[same]) == _plain(now[same]):
         same += 1
     return " ".join(now[:same]), " ".join(now[same:])
+
+
+def safe(before: List[str], now: List[str]) -> List[str]:
+    """
+    The words that can be pasted, because two readings agree on them. The last word of each
+    does not count: it may be half a word, and has a full stop that may not belong there.
+    """
+    return agreed(before[:-1], now[:-1])[0].split()
+
+
+def after(typed: List[str], words: List[str]) -> List[str]:
+    """What is left of `words` once `typed` is, even if a few of those came out differently."""
+    if not typed:
+        return words
+    row = list(range(len(words) + 1))  # edits that turn what was typed into the first words
+    for i, was in enumerate(map(_plain, typed), 1):
+        corner, row[0] = row[0], i
+        for j, word in enumerate(map(_plain, words), 1):
+            corner, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, corner + (was != word))
+    return words[min(range(len(row)), key=lambda j: (row[j], abs(j - len(typed)))) :]
 
 
 def _plain(word: str) -> str:

@@ -242,7 +242,7 @@ Change one with `python -m src.dictation set NAME VALUE`, then restart Locivox.
 | `microphone_stays_on` | `off` | Listen between dictations, to catch the first word |
 | `voice_commands` | `off` | Obey instructions such as "switch to Tamil" |
 | `paste_sooner` | `off` | Experiment: read speech during pauses. See below |
-| `paste_phrases` | `off` | Experiment: paste at each pause. Needs `mode` to be `toggle` |
+| `paste_phrases` | `off` | Experiment: paste while you speak. Needs `mode` to be `toggle` |
 | `live_words` | `off` | Experiment: show the words while you speak. See below |
 | `microphone` | system default | Part of a name from `python -m src.dictation microphones` |
 | `models_dir` | app data | Where models are kept |
@@ -256,13 +256,14 @@ Locivox works as it did before, with the same models.
   a late last word once you have been quiet for 0.35 seconds. If anything follows the pause, it
   reads the speech again, so no word is left out. In steady noise it hears no pauses, and works
   as usual.
-- **Paste each phrase when I pause.** The text goes into your app while you are still talking: each
-  time you are quiet for 0.6 seconds, the phrase you just said is pasted. Press the keys once to
-  start and again to stop. Holding them cannot work, because pasting is itself a shortcut, and
-  with Ctrl and Win held down it would be a different one. So this option switches Locivox to
-  pressing. Each phrase goes to the window in front at that moment, and what has been pasted is
-  not corrected later. With voice commands on, nothing is pasted in the first 8 seconds, as it
-  may be a command.
+- **Paste while I speak.** A word goes into your app once two readings in a row agree on it,
+  usually about 2 seconds after you say it. The last words of a phrase follow when you
+  pause for 0.6 seconds. Press the keys once to start and again to stop. Holding them cannot
+  work, because pasting is itself a shortcut, and with Ctrl and Win held down it would be a
+  different one. So this option switches Locivox to pressing. Words go to the window in front at
+  that moment, and are not corrected later.
+  With voice commands on, you can also say one in the middle, such as "switch to Marathi", with a
+  pause before and after. Words that sound like the start of a command wait until that is clear.
 - **Show the words while I speak.** The model reads your speech again about once a second, or
   less often if it is slow, and shows the words in the status window. White words are settled and
   grey ones may change. They are not typed into your document from there. There is no status
@@ -283,9 +284,18 @@ Measured in real time with a simulated microphone on one server core. The keys w
 
 The longest waits come from letting go while a reading is under way, which then has to end first.
 
-Pasting by phrase was tried on recordings joined in pairs with a one-second pause. Words wrong,
-read as a whole and by phrase: English 2% and 2% (20 pairs), Hindi 15% and 14% (16), Marathi 29%
-and 22% (7).
+Pasting while speaking, measured the same way with four to eight recordings each:
+
+| | Median delay of a word | Pasted before the keys are pressed again |
+| --- | --- | --- |
+| English | 1.5 s | 60% |
+| English, noise added | 1.5 s | 57% |
+| Hindi, noise added | 2.3 s | 58% |
+| Marathi | 1.7 s | 41% |
+| Marathi in Latin letters, noise added | 3.5 s | 58% |
+
+The recordings are single sentences of 4 to 14 seconds. In longer speech, more is pasted early.
+Compared with reading each recording once, at most one more word in about 60 was wrong.
 
 ### Models built for live speech
 

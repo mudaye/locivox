@@ -279,6 +279,23 @@ def looks_like_one(heard: str) -> bool:
     return named or bool(_ATTEMPT.fullmatch(" ".join(words)))
 
 
+_FIRST = frozenset(
+    "switch switched twitch witch pitch change changed write right type use speak listen keep "
+    "leave turn turned stop undo undue what which show tell help hold old press voice "
+    "microphone mic please hey ok okay".split()
+)
+
+
+def may_become_one(heard: str) -> bool:
+    """Whether these first words could still turn into an instruction, and so must wait."""
+    words = _words(heard)
+    if len(words) >= 7:
+        return False
+    named = any(_is_locivox(" ".join(words[:size])) for size in (1, 2))
+    to = any(word in ("to", "too", "two", "tu", "in") for word in words[1:3])
+    return len(words) < 3 or named or to or words[0] in _FIRST or words[1] in _FIRST
+
+
 def describe_language(settings: Settings) -> str:
     language = LANGUAGES[resolve(settings.language, settings.script)]
     if settings.language == "english":

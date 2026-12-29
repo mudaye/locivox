@@ -11,6 +11,7 @@ from src.dictation import ahead, live_models
 from src.dictation.audio import RATE
 from src.dictation.catalog import MODELS
 from src.dictation.clips import Clip
+from src.dictation.commands import may_become_one
 from src.dictation.keyboard import Paster
 from src.dictation.live_models import LIVE, Score, measure, verdict
 from src.dictation.settings import Settings
@@ -36,6 +37,7 @@ def slowly(world, *parts, language="english"):  # noqa: F811
         for i in range(0, len(part), 800):
             world.microphone.say(part[i : i + 800])
             world.dictation.wait()
+            world.time += 0.05
     world.microphone.finish = lambda enough=None: None
     world.calls.clear()
     world.dictation.stop()
@@ -74,10 +76,8 @@ def test_words_are_shown_while_speaking(world):  # noqa: F811
     world.cost["parakeet-small"] = 0.5
     slowly(world, speech(4))
     assert shown[0] == ("", "hello there")
-    # The clock only moves while the model works, so a second update needs more of it.
-    world.time += 10
-    slowly(world, speech(4))
-    assert world.pasted == ["hello there"] * 2
+    assert shown[1] == ("hello there", "")
+    assert world.pasted == ["hello there"]
 
 
 def test_settled_words():
@@ -132,15 +132,15 @@ def phrases(world, **options):  # noqa: F811
 def test_phrases_are_pasted_at_pauses(world):  # noqa: F811
     typed = phrases(world)
     slowly(world, noise(0.5), speech(3), noise(1), speech(3), noise(1), speech(2))
-    assert typed == ["hello there"] * 2
-    assert world.pasted == ["hello there"]  # the last one, when the keys are pressed again
+    assert " ".join(typed + world.pasted) == "hello there hello there hello there"
+    assert len(typed) >= 4  # each phrase in two parts, before the keys are pressed again
     assert world.dictation.last.text == "hello there hello there hello there"
 
 
 def test_nothing_is_pasted_twice_after_the_last_phrase(world):  # noqa: F811
     typed = phrases(world)
     slowly(world, speech(3), noise(1.5))
-    assert typed == ["hello there"] and world.pasted == []
+    assert typed == ["hello", "there"] and world.pasted == []
     assert world.states[-1] == "ready" and not world.messages[1:]
 
 
@@ -153,7 +153,73 @@ def test_a_phrase_that_could_not_be_pasted_comes_later(world):  # noqa: F811
 def test_a_short_start_waits_for_more(world):  # noqa: F811
     typed = phrases(world)
     slowly(world, speech(1), noise(1), speech(3), noise(1))
-    assert typed == ["hello there"]
+    assert typed == ["hello", "there"]
+
+
+def test_words_are_pasted_without_any_pause(world):  # noqa: F811
+    world.cost["parakeet-small"] = 0.2
+    world.says["parakeet-small"] = "one two three four five six seven eight."
+    typed = phrases(world)
+    slowly(world, speech(6))
+    assert " ".join(typed) == "one two three four five six seven"
+    assert world.pasted == ["eight."]
+
+
+def test_words_that_changed_after_pasting_are_not_repeated():
+    assert ahead.after(["the", "tail", "of"], "the tale of the house".split()) == ["the", "house"]
+    assert ahead.after(["we", "can"], "we cannot go".split()) == ["go"]
+    assert ahead.after([], ["go"]) == ["go"] and ahead.after(["go"], ["go."]) == []
+
+
+def test_only_words_that_two_readings_agree_on_are_safe():
+    assert ahead.safe("I am.".split(), "I am here.".split()) == ["I"]
+    assert ahead.safe("I am here.".split(), "I am here now.".split()) == ["I", "am"]
+
+
+@pytest.mark.parametrize(
+    "words, wait",
+    [
+        ("switch to Marathi", True),
+        ("which to Marathi", True),
+        ("so I", True),  # too early to tell
+        ("so I think we", False),
+        ("aaj bahut kaam hai", False),
+        ("switch to Marathi is what I said when", False),
+    ],
+)
+def test_words_that_may_become_a_command_wait(words, wait):
+    assert may_become_one(words) == wait
+
+
+def test_a_command_in_the_middle_changes_the_language(world):  # noqa: F811
+    typed = phrases(world)
+    world.says["parakeet-small"] = "switch to Marathi"
+    world.says["indic-mr"] = "ek don teen"
+
+    def obey(heard):
+        if heard != "switch to Marathi" or world.dictation._take.language == "marathi":
+            return False
+        world.dictation.prepare("marathi")
+        return True
+
+    world.dictation.on_command = obey
+    world.dictation.prepare("english")
+    world.dictation.wait()
+    world.dictation.start("english")
+    for part in (speech(3), noise(1)):
+        for i in range(0, len(part), 800):
+            world.microphone.say(part[i : i + 800])
+            world.dictation.wait()
+    assert typed == [] and world.states[-1] == "recording"
+    world.says["parakeet-small"] = "egg done"  # what the English model makes of Marathi
+    for part in (speech(3), noise(1)):
+        for i in range(0, len(part), 800):
+            world.microphone.say(part[i : i + 800])
+            world.dictation.wait()
+    world.dictation.stop()
+    world.dictation.wait()
+    assert " ".join(typed + world.pasted) == "ek don teen"
+    assert world.dictation.last.language == "marathi" and world.states[-1] == "ready"
 
 
 def test_a_possible_command_is_not_typed(world):  # noqa: F811
