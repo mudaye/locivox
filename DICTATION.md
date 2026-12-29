@@ -69,6 +69,31 @@ Locivox starts and in the tray menu.
 - **Linux on Wayland** hides hotkeys from apps. Bind a system shortcut to
   `python -m src.dictation toggle`, and install `wtype` for pasting.
 
+### Voice commands
+
+Tick *Voice commands* in the tray menu, and you can also tell Locivox what to change. Hold the
+same keys and say, in English, whichever language you dictate in:
+
+| Say | What happens |
+| --- | --- |
+| "Switch to Tamil", "Change the language to Hindi" | Changes the language |
+| "Switch to Hindi and English", "Switch to Marathi and English" | Hinglish, Minglish |
+| "Write in Tamil script", "Write in its own script", "Write in Latin letters" | Changes the letters |
+| "Undo", "Go back" | Right after a command: puts back what it changed |
+| "Locivox, what are the settings?", "What are my dictation settings?" | Shows the settings in the bar |
+| "Locivox, which language is on?" | The same |
+| "Locivox, keep the microphone on", "Locivox, turn the microphone off" | As in the tray menu |
+| "Locivox, hold to talk", "Locivox, press to talk" | As in the tray menu |
+| "Locivox, what can I say?" | Shows examples |
+| "Turn off voice commands" | Only the tray menu turns them on again |
+
+- Commands are not typed. The answer appears in the bar at the bottom of the screen.
+- It is a command only if you say nothing else while holding the keys. "We should switch to Tamil"
+  is typed. To type the exact words of a command, say more in the same go, or turn commands off.
+- "Hinglish" and "Minglish" are nearly always heard as "English", so use the names in the table.
+- The small English model checks dictations of up to 6 seconds, in every language. Longer
+  ones are never commands. For Hindi and Marathi this takes about 500 MB more memory.
+
 ## Languages and models
 
 Each language starts on its first model and moves right only when that is an improvement.
@@ -203,6 +228,7 @@ Change one with `python -m src.dictation set NAME VALUE`, then restart Locivox.
 | `max_download_mb` | `700` | Largest model to download unasked |
 | `save_clips` | `off` | Keep the recordings you correct, to judge future upgrades |
 | `microphone_stays_on` | `off` | Listen between dictations, to catch the first word |
+| `voice_commands` | `off` | Obey instructions such as "switch to Tamil" |
 | `microphone` | system default | Part of a name from `python -m src.dictation microphones` |
 | `models_dir` | app data | Where models are kept |
 

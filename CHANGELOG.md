@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A bar on screen that shows listening, transcribing, the result or the problem
 - Words that trail off at the end of a sentence are raised before the model hears them
 - A microphone test, for laptops that swallow the first word
+- Voice commands, off until you tick them in the tray menu: change the language or letters, undo
+  that, and ask for the current settings
 - A list of your own names, which the English models listen for
 - Names you teach it are recognised by sound, however they were misheard
 - Hindi, Marathi and Minglish written in Latin letters, with English words given back their

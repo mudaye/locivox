@@ -301,3 +301,40 @@ def test_listening_waits_until_the_microphone_can_hear(world):
 def test_speech_that_began_before_the_recording_is_noticed():
     assert already_speaking(speech(2))
     assert not already_speaking(np.concatenate([np.zeros(RATE // 2, np.float32), speech(2)]))
+
+
+def test_command_is_obeyed_and_not_typed(world):
+    heard = []
+    world.dictation.on_command = lambda text: heard.append(text) or text == "switch to Tamil"
+    world.says.update({"parakeet-small": "switch to Tamil", "indic-hi": "स्विच"})
+    world.dictate(speech(2), "english")
+    world.dictation.prepare("hindi")
+    world.dictate(speech(2), "hindi")
+    assert heard == ["switch to Tamil"] * 2 and world.pasted == []
+    world.says["parakeet-small"] = "kal milte hain"
+    world.dictate(speech(2), "hindi")
+    assert world.pasted == ["स्विच"]
+
+
+def test_long_speech_is_not_checked_for_commands(world):
+    world.dictation.on_command = lambda text: True
+    world.dictation.prepare("hindi")
+    world.dictate(speech(7), "hindi")
+    assert world.pasted == ["hello there"]
+
+
+def test_dictation_works_without_the_model_for_commands(world):
+    world.store.missing.add("parakeet-small")
+    world.dictation.on_command = lambda text: True
+    world.dictation.prepare("hindi")
+    world.dictate(speech(2), "hindi")
+    assert world.pasted == ["hello there"] and "Voice commands" in " ".join(world.messages)
+
+
+def test_checking_for_a_command_is_not_held_against_the_model(world):
+    world.dictation.on_command = lambda text: False
+    world.cost["parakeet-small"] = 9.0
+    world.dictation.prepare("hindi")
+    for _ in range(6):
+        world.dictate(speech(4), "hindi")
+    assert not any("too slow" in message for message in world.messages)

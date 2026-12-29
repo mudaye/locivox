@@ -12,7 +12,7 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Callable, Optional
+from typing import Callable, Dict, Optional
 
 import numpy as np
 import psutil
@@ -20,6 +20,7 @@ import psutil
 from src.dictation import hardware, microphone_test, settings as paths
 from src.dictation.audio import RATE, Microphone, save_wav
 from src.dictation.catalog import LANGUAGES, SPOKEN, ModelSpec, resolve
+from src.dictation.commands import HELP, describe_language, understand
 from src.dictation.clips import ClipStore
 from src.dictation.dictation import Dictation
 from src.dictation.keyboard import Hotkey, Paster, on_wayland
@@ -84,6 +85,8 @@ class App:
         self.overlay = Overlay()
         self._percent = -1
         self._pasted = ""  # shown once the dictation is done
+        self._answer = ""  # to a spoken instruction, shown once it has been carried out
+        self._undo: Dict[str, str] = {}  # what the last thing said changed, and from what
         self._greeted = False
         self.dictation = Dictation(
             self.ladder,
@@ -97,6 +100,7 @@ class App:
             on_download=self._show_download,
         )
         self._set_fade()
+        self._set_voice_commands()
         self.tuner = Tuner(self.ladder, self.store, self.clips, lambda: self.dictation.busy)
         self._closing = threading.Event()
         self._controls: "queue.Queue[Callable[[], None]]" = queue.Queue()
@@ -197,7 +201,62 @@ class App:
         # The space keeps the next dictation from running into this one.
         pasted = self.paster.paste(text + " ")
         self._pasted = text if pasted else ""
+        self._undo = {}  # "undo" is ordinary text again
         return pasted
+
+    # -- spoken instructions ---------------------------------------------------
+
+    def _obey(self, heard: str) -> bool:
+        """Carry out an instruction. False if this was ordinary speech, to be typed."""
+        command = understand(self.vocabulary.apply(heard), self.settings, bool(self._undo))
+        if command is None:
+            return False
+        logger.info("Voice command: %s %s", command.kind, command.changes)
+        if command.kind == "settings":
+            self._answer = self.summary
+        elif command.kind == "help":
+            self._answer = HELP
+        else:
+            changes = self._undo if command.kind == "undo" else command.changes
+            before = {name: _typed(getattr(self.settings, name)) for name in changes}
+            changes = {name: value for name, value in changes.items() if value != before[name]}
+            self._answer = self._describe(changes or before, already=not changes)
+            self._undo = {} if command.kind == "undo" else {name: before[name] for name in changes}
+            if self._undo and "voice_commands" not in changes:
+                self._answer += ' Say "undo" to go back.'
+            if changes:
+                self._say("One moment...", COLOURS["working"])
+                self._change(**changes)
+                return True
+        self.dictation.prepare(self.language)  # which shows the answer
+        return True
+
+    def _describe(self, changes: Dict[str, str], already: bool) -> str:
+        now = "Already" if already else "Now"
+        after = self.settings
+        for name, value in changes.items():
+            after = after.change(name, value)
+        if "voice_commands" in changes:
+            return "Voice commands are off. The tray menu turns them on again."
+        if "language" in changes and after.language == "english":
+            # The two sound alike, and the model nearly always writes "English".
+            return f'{now}: Indian English. For Hinglish, say "switch to Hindi and English".'
+        if "script" in changes and after.language == "english":
+            letters = "Latin letters" if after.script == "latin" else "their own scripts"
+            return f"The Indian languages are {now.lower()} written in {letters}."
+        if "language" in changes or "script" in changes:
+            return f"{now}: {describe_language(after)}."
+        if "mode" in changes:
+            return f"{now}: {'hold' if after.mode == 'hold' else 'press'} the keys to dictate."
+        return f"{now}: the microphone {_microphone(after)}."
+
+    @property
+    def summary(self) -> str:
+        return (
+            f"{describe_language(self.settings)}. {self.how_to} to dictate. "
+            f"The microphone {_microphone(self.settings)}. "
+            f"Model: {self.ladder.current(self.language).name}."
+        )
 
     # -- upgrades --------------------------------------------------------------
 
@@ -272,6 +331,11 @@ class App:
             self._switch_stay_on,
             checked=lambda _: self.settings.microphone_stays_on,
         )
+        yield item(
+            'Voice commands, such as "switch to Tamil"',
+            lambda: self._change(voice_commands="off" if self.settings.voice_commands else "on"),
+            checked=lambda _: self.settings.voice_commands,
+        )
         yield item("Test the microphone...", self._test_microphone)
         yield menu.SEPARATOR
         yield item("My names...", self._edit_names)
@@ -291,24 +355,26 @@ class App:
         )
 
     def _change(self, **values: str) -> None:
+        stayed_on = self.settings.microphone_stays_on
         for name, value in values.items():
             self.settings = self.settings.change(name, value)
         self.settings.save()
         if self.hotkey:
             self.hotkey.chord.mode = self.settings.mode
+        stay_on = self.settings.microphone_stays_on
+        if stay_on != stayed_on:
+            self._set_fade()
+            self._controls.put(lambda: self.dictation.microphone.set_stay_on(stay_on))
+        self._set_voice_commands()
         self._greeted = False
         self.dictation.prepare(self.language)
         self._refresh()
 
     def _switch_stay_on(self) -> None:
-        self.settings = self.settings.change(
-            "microphone_stays_on", "off" if self.settings.microphone_stays_on else "on"
-        )
-        self.settings.save()
-        self._set_fade()
-        stay_on = self.settings.microphone_stays_on
-        self._controls.put(lambda: self.dictation.microphone.set_stay_on(stay_on))
-        self._refresh()
+        self._change(microphone_stays_on="off" if self.settings.microphone_stays_on else "on")
+
+    def _set_voice_commands(self) -> None:
+        self.dictation.on_command = self._obey if self.settings.voice_commands else None
 
     def _microphone(self) -> Microphone:
         settings = self.settings
@@ -373,6 +439,8 @@ class App:
 
     def _show_state(self, state: str) -> None:
         self.state = state
+        if state == "error":
+            self._answer = ""
         if self.icon is not None:
             self.icon.icon = self._picture()
             self.icon.title = f"Locivox: {state}"
@@ -384,6 +452,10 @@ class App:
             self._say(f"Listening. {self.how_to_end}", COLOURS[state], meter=True)
         elif state == "working":
             self._say("Got it. Writing it down...", COLOURS[state])
+        elif state == "ready" and self._answer:
+            self._greeted = True
+            self._notify(self._answer, 8)
+            self._answer = ""
         elif state == "ready" and self._pasted:
             words = len(self._pasted.split())
             self._say(f"Pasted {words} word{'' if words == 1 else 's'}.")
@@ -425,9 +497,9 @@ class App:
         if percent % 10 == 0 and sys.stdout is not None:
             print(f"Downloading {spec.name}: {percent}%", flush=True)
 
-    def _notify(self, message: str) -> None:
+    def _notify(self, message: str, seconds: float = 6) -> None:
         logger.info("%s", message)
-        self._say(message, COLOURS[self.state], 6)
+        self._say(message, COLOURS[self.state], seconds)
         if self.overlay.visible:
             return
         if self.icon is not None and self.icon.HAS_NOTIFICATION:
@@ -494,6 +566,19 @@ class App:
             self.clips.add(last.language, last.audio, answer["text"])
         if answer["learn"]:
             self._notify(f"Learned {len(answer['learn'])} correction(s).")
+
+
+def _typed(value: object) -> str:
+    """A setting's value as `Settings.change` takes it."""
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    return str(value)
+
+
+def _microphone(settings: Settings) -> str:
+    if settings.microphone_stays_on:
+        return "stays on between dictations"
+    return "is on only while you dictate"
 
 
 def shorten(text: str, limit: int = 160) -> str:

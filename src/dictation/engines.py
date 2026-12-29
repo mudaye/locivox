@@ -216,14 +216,14 @@ class PairEngine:
     """
 
     def __init__(self, native: Engine, english: Engine):
-        self._native, self._english = native, english
+        self._native, self.english = native, english
 
     def transcribe(
         self, audio: np.ndarray, language: Language, names: Sequence[str] = ()
     ) -> str:
         text = self._native.transcribe(audio, language, names)
         if mostly_english(text, language.code):
-            return self._english.transcribe(audio, LANGUAGES["english"], names)
+            return self.english.transcribe(audio, LANGUAGES["english"], names)
         return text
 
 

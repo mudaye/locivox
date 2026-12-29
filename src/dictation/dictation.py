@@ -18,7 +18,8 @@ import numpy as np
 
 from src.dictation import engines
 from src.dictation.audio import CONNECTING, RATE, Segmenter, has_speech, level_out, loudness
-from src.dictation.catalog import LANGUAGES, ModelSpec
+from src.dictation.catalog import LANGUAGES, MODELS, ModelSpec
+from src.dictation.commands import HINTS, LONGEST
 from src.dictation.ladder import Ladder
 from src.dictation.latin import tidy
 from src.dictation.store import ModelStore
@@ -107,6 +108,10 @@ class Dictation:
         self.recent: Dict[str, Deque[np.ndarray]] = {}
         self.last_used = clock()
         self.fade = 0.0  # seconds after the key press before this microphone can be heard
+        # Given what an English model heard. Returns True if it was an instruction to Locivox,
+        # which is then not typed. None while spoken instructions are off.
+        self.on_command: Optional[Callable[[str], bool]] = None
+        self._command_engine: Optional[engines.Engine] = None
         self._take: Optional[_Take] = None
         self._working = threading.Event()
         self._jobs: "queue.Queue[Optional[Callable[[], None]]]" = queue.Queue()
@@ -234,7 +239,20 @@ class Dictation:
 
     def _prepare(self, language: str) -> None:
         self._engine_for(language)
+        try:
+            self._load_command_engine(language)
+        except Exception as e:
+            logger.exception("Could not load the model for voice commands")
+            self.notify(f"Voice commands will not work in this language yet: {e}")
         self.on_state("ready")
+
+    def _load_command_engine(self, language: str) -> None:
+        """Commands are spoken in English, which the models for other languages mishear."""
+        english = getattr(self._engine, "english", None)
+        if self.on_command is None or language == "english" or english is not None:
+            self._command_engine = english
+        elif self._command_engine is None:
+            self._command_engine = self._create(MODELS["parakeet-small"], "english")
 
     def _engine_for(self, language: str) -> engines.Engine:
         spec = self.ladder.current(language)
@@ -252,6 +270,9 @@ class Dictation:
 
     def _load(self, spec: ModelSpec, language: str) -> None:
         self._engine, self._engine_id = None, ""  # free the old model first
+        self._engine, self._engine_id = self._create(spec, language), spec.id
+
+    def _create(self, spec: ModelSpec, language: str) -> engines.Engine:
         if not self.store.installed(spec):
             self.on_state("downloading")
             self.notify(f"Downloading {spec.name} ({spec.download_mb} MB). This happens once.")
@@ -262,7 +283,20 @@ class Dictation:
         )
         engine.transcribe(np.zeros(RATE, np.float32), LANGUAGES[language])  # first run is slow
         tidy("नमस्ते", LANGUAGES[language])  # so is this, which reads the word lists
-        self._engine, self._engine_id = engine, spec.id
+        return engine
+
+    def _is_command(self, take: _Take, text: str = "") -> bool:
+        """Whether this was an instruction, which has then been carried out."""
+        if self.on_command is None or len(self.last_audio) > LONGEST * RATE:
+            return False
+        if take.language == "english":
+            return bool(text) and self.on_command(text)
+        if self._command_engine is None or not has_speech(self.last_audio):
+            return False
+        heard = self._command_engine.transcribe(
+            level_out(self.last_audio), LANGUAGES["english"], [*self.vocabulary.names, *HINTS]
+        )
+        return self.on_command(heard)
 
     def _segment(self, take: _Take, audio: np.ndarray) -> None:
         if take.cancelled or not len(audio):
@@ -284,6 +318,10 @@ class Dictation:
 
     def _finish(self, take: _Take) -> None:
         self.last_audio = np.concatenate(take.audio)
+        started = self.clock()
+        if take.language != "english" and self._is_command(take):
+            return
+        checking = self.clock() - started
         self._segment(take, take.segmenter.finish())
         logger.info("Volume at the start, every 0.1 s: %s dB", opening_volume(take.audio))
         if already_speaking(self.last_audio):
@@ -293,6 +331,8 @@ class Dictation:
         if not text:
             self.on_state("ready")
             self.notify(self._why_nothing(take))
+            return
+        if take.language == "english" and self._is_command(take, text):
             return
         pasted = self.deliver(text)
         took = self.clock() - take.released_at
@@ -304,13 +344,13 @@ class Dictation:
         # Never log the text itself: it can hold anything the person says.
         volume = 20 * np.log10(max(1e-6, float(np.percentile(loudness(audio), 80))))
         logger.info(
-            "%.1f s of %s in %.2f s with %s, volume %.0f dB",
-            seconds, take.language, took, self._engine_id, volume,
+            "%.1f s of %s in %.2f s with %s, %.2f s of it to check for a command, volume %.0f dB",
+            seconds, take.language, took, self._engine_id, checking, volume,
         )
         self.on_state("ready")
         if not pasted:
             self.notify("The text is on the clipboard. Paste it to insert it.")
-        lower = self.ladder.record(take.language, seconds, took)
+        lower = self.ladder.record(take.language, seconds, took - checking)
         if lower is not None:
             self.notify(f"That was too slow, so I switched to {lower.name}.")
             self.prepare(take.language)
