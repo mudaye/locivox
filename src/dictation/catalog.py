@@ -37,7 +37,7 @@ class ModelSpec:
     needs_gpu: bool = False
     # Needs an account and accepted terms, so it is never downloaded automatically.
     gated: bool = False
-    # For a pair: the models for Hindi or Marathi, and for speech that is mostly English.
+    # For a pair: the models for the Indian language, and for speech that is mostly English.
     parts: Tuple[str, ...] = ()
 
 
@@ -48,7 +48,8 @@ class Language:
     ladder: Tuple[str, ...]
     code: str  # language code given to the model
     flex_mode: str = "native"  # script that Flex writes: native | mixed | romanized
-    latin: bool = False  # turn any Devanagari the model writes into Latin letters
+    latin: bool = False  # turn what the model writes into Latin letters
+    script: str = "Devanagari"  # what it is written in otherwise
 
 
 def _indic(code: str, name: str) -> ModelSpec:
@@ -130,8 +131,14 @@ MODELS: Dict[str, ModelSpec] = {
         ),
         _indic("hi", "Hindi"),
         _indic("mr", "Marathi"),
+        _indic("gu", "Gujarati"),
+        _indic("kn", "Kannada"),
+        _indic("ta", "Tamil"),
         _with_english("hi", "Hindi"),
         _with_english("mr", "Marathi"),
+        _with_english("gu", "Gujarati"),
+        _with_english("kn", "Kannada"),
+        _with_english("ta", "Tamil"),
         _hinglish("apex", 1000, 2200),
         ModelSpec(
             id="flex",
@@ -143,6 +150,16 @@ MODELS: Dict[str, ModelSpec] = {
         ),
     )
 }
+
+
+def _with_own_script(id: str, name: str, code: str) -> Tuple[Language, Language]:
+    """A language in its own script, and in Latin letters."""
+    script = f"{name} script"
+    return (
+        Language(id, name, (f"indic-{code}",), code, script=script),
+        Language(f"{id}-latin", name, (f"indic-{code}-english",), code, latin=True, script=script),
+    )
+
 
 LANGUAGES: Dict[str, Language] = {
     lang.id: lang
@@ -180,6 +197,10 @@ LANGUAGES: Dict[str, Language] = {
         Language(
             "minglish-devanagari", "Minglish (Devanagari)", ("indic-mr", "flex"), "mr", "mixed"
         ),
+        # These have no separate entry for speech mixed with English: they always allow for it.
+        *_with_own_script("gujarati", "Gujarati", "gu"),
+        *_with_own_script("kannada", "Kannada", "kn"),
+        *_with_own_script("tamil", "Tamil", "ta"),
     )
 }
 
@@ -189,10 +210,22 @@ def ladder(language: str) -> List[ModelSpec]:
 
 
 # What the person picks from. The variants are reached through `script`.
-SPOKEN = ("english", "hindi", "marathi", "hinglish", "minglish")
+SPOKEN = (
+    "english",
+    "hindi",
+    "marathi",
+    "hinglish",
+    "minglish",
+    "gujarati",
+    "kannada",
+    "tamil",
+)
 
 
 def resolve(language: str, script: str = "latin") -> str:
-    """The language to transcribe as, given the script wanted for Hindi and Marathi."""
+    """
+    The language to transcribe as. `script` is "latin", or "devanagari" for the language's
+    own script, whichever that is.
+    """
     variant = f"{language}-{script}"
     return variant if variant in LANGUAGES else language

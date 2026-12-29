@@ -223,7 +223,8 @@ where python  # Windows
 - [x] **Phase 2: Real-time streaming** with chunked processing
 - [x] **Phase 3: Batch processing, folder watching and custom vocabulary**
 - [x] **Phase 4: GUI Desktop App** with PyQt6
-- [x] **Dictation into any app** in Indian English, Hindi, Marathi, Hinglish and Minglish
+- [x] **Dictation into any app** in Indian English, Hindi, Marathi, Hinglish, Minglish,
+  Gujarati, Kannada and Tamil
 - [ ] **Phase 5: Advanced features** (translation, punctuation, custom vocabulary)
 - [ ] **Phase 6: Multi-platform distribution** with installers
 

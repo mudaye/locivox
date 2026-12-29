@@ -92,6 +92,13 @@ def test_impossible_devanagari_is_repaired():
     assert clean("मैं और मेरी तन्हाई को कौआ अॅप") == "मैं और मेरी तन्हाई को कौआ अॅप"
 
 
+def test_impossible_letters_are_repaired_in_the_other_scripts():
+    assert clean("\u0a95\u0abe\u0abe\u0aae") == "\u0a95\u0abe\u0aae"  # a second "aa" in "કામ"
+    assert clean("\u0c95\u0ccd\u0ccd\u0caf\u0cbe") == "\u0c95\u0ccd\u0caf\u0cbe"
+    # Tamil "o" may be stored as one sign or two. Both are valid.
+    assert clean("\u0baa\u0bc7\u0bbe") == clean("\u0baa\u0bcb") == "\u0baa\u0bcb"
+
+
 def test_my_names(tmp_path):
     v = Vocabulary(tmp_path / "words.txt", tmp_path / "names.txt")
     v.set_my_names(["Rohan  Deshpande", "", "Meera"])

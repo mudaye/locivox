@@ -210,7 +210,7 @@ class FlexEngine:
 
 class PairEngine:
     """
-    A Hindi or Marathi model, and an English one that takes over when the first shows
+    A model for an Indian language, and an English one that takes over when the first shows
     that the speech was mostly English. Both run on the same audio, so that costs time,
     but on English speech it cut the mistakes from 51% of words to 15%.
     """

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `locivox-dictate`: hold a key in any app, speak, and the text is pasted at the cursor
 - Indian English, Hindi, Marathi, Hinglish and Minglish, each with its own set of models
+- Gujarati, Kannada and Tamil, in Latin letters or their own scripts, with English mixed in
 - Models upgrade themselves: a heavier model is tested while the computer is idle, and used
   only if it is fast enough and, where test recordings exist, makes fewer mistakes
 - Parakeet for Indian English, which made less than half the mistakes of Whisper base at a
