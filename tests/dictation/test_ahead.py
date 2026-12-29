@@ -238,7 +238,8 @@ def test_a_command_in_the_middle_changes_the_language(world):  # noqa: F811
         ("bhalobashi scchito tamil", 1),
         ("then switch", 1),
         ("switch off the light", None),
-        ("which to choose", None),
+        ("at his commands. Which to Punjabi?", 3),
+        ("which is it", None),
         ("we had to switch to the other train because of rain", None),
     ],
 )

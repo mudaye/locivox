@@ -2,6 +2,7 @@ import pytest
 
 from src.dictation import app as app_module
 from src.dictation import engines
+from src.dictation.catalog import SPOKEN
 from src.dictation.commands import understand
 from src.dictation.latin import in_latin
 from src.dictation.settings import Settings
@@ -123,8 +124,8 @@ def test_ordinary_speech_is_typed(text):
         ("what are the settings", "settings"),
         ("white what right in dernagri", {"language": "hindi", "script": "devanagari"}),
         ("right into school script", None),  # in English there is no other script
-        ("switch to malayalam", "missing"),
-        ("switch to malyadam", "missing"),
+        ("switch to malayalam", {"language": "malayalam"}),
+        ("switch to malyadam", {"language": "malayalam"}),
     ],
 )
 def test_commands_as_a_real_person_was_heard(text, expected):
@@ -135,8 +136,8 @@ def test_commands_as_a_real_person_was_heard(text, expected):
 @pytest.mark.parametrize(
     "text, expected",
     [
-        ("स्विच टू मलियाला", "missing"),
-        ("पिच टू मलयालम", "missing"),
+        ("स्विच टू मलियाला", {"language": "malayalam"}),
+        ("पिच टू मलयालम", {"language": "malayalam"}),
         ("कुछ तु मराठी", {"language": "marathi"}),
         ("टू मराठी", {"language": "marathi"}),
         ("स्विच टू मराठी", {"language": "marathi"}),
@@ -243,13 +244,54 @@ def test_nothing_is_a_command_when_switched_off(app):
     assert not Settings.load().voice_commands
 
 
+@pytest.mark.parametrize("language", [name for name in SPOKEN if name != "english"])
+def test_every_language_can_be_asked_for(language):
+    assert heard(f"Switch to {language}.") == {"language": language}
+
+
+def test_ordinary_words_are_not_the_newer_languages():
+    for word in ("body", "word", "order", "door", "stay", "Sunday", "center", "camera", "nearly"):
+        assert heard(f"Switch to {word}.") is None
+    assert heard("To or do.") is None
+
+
+def test_a_language_with_only_its_own_script_says_so(app):
+    assert app.say("Switch to Bodo.").startswith("Now: Bodo, in Devanagari only.")
+    assert app.say("Switch to Telugu.").startswith("Now: Telugu, in Latin letters.")
+
+
+def test_tray_menu_keeps_the_later_languages_together(app):
+    from types import SimpleNamespace
+
+    class Menu(tuple):
+        SEPARATOR = "-"
+
+        def __new__(cls, *items):
+            return super().__new__(cls, items)
+
+    def menu():
+        item = lambda text, action, **more: (text, action, more)  # noqa: E731
+        return list(app._menu(SimpleNamespace(MenuItem=item, Menu=Menu)))
+
+    names = [entry[0] for entry in menu()]
+    assert "Tamil" in names and "Telugu" not in names
+    more = next(entry[1] for entry in menu() if entry[0] == "More languages")
+    assert len(more) == 16 and "Kashmiri (experimental)" in [entry[0] for entry in more]
+    next(entry for entry in more if entry[0] == "Sindhi (experimental)")[1]()
+    assert app.settings.language == "sindhi"
+    chosen = next(entry for entry in menu() if entry[0] == "Sindhi (experimental)")
+    assert chosen[2]["checked"](None)
+    script = next(entry for entry in menu() if entry[0].startswith("Write Sindhi"))
+    assert not script[2]["visible"]
+
+
 def test_voice_commands_are_off_at_first():
     assert not Settings().voice_commands
 
 
 def test_missing_language_is_explained(app):
-    answer = app.say("Switch to Malayalam.")
-    assert answer.startswith("Malayalam is not available.") and "Kannada" in answer
+    answer = app.say("Switch to Bhojpuri.")
+    assert answer.startswith("Bhojpuri is not available.") and "Kannada" in answer
     assert app.language == "english" and app.typed == []
 
 

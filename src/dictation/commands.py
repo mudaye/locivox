@@ -18,13 +18,18 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from src.dictation.catalog import LANGUAGES, SPOKEN, resolve
+from src.dictation.catalog import FIRST, LANGUAGES, SPOKEN, has_scripts, resolve
 from src.dictation.settings import Settings
 from src.dictation.text import sound
 
 LONGEST = 8.0  # seconds; time to say it twice
 # Words for the English model to expect.
-HINTS = ("English", "Hindi", "Marathi", "Hinglish", "Gujarati", "Kannada", "Tamil", "Bengali")
+# The languages left out were not heard any better with one.
+HINTS = (
+    *("English", "Hindi", "Marathi", "Hinglish", "Gujarati", "Kannada", "Tamil", "Bengali"),
+    *("Telugu", "Malayalam", "Punjabi", "Konkani", "Nepali", "Odia", "Bodo", "Manipuri"),
+    *("Sindhi", "Kashmiri"),
+)
 
 
 @dataclass(frozen=True)
@@ -57,14 +62,29 @@ _LANGUAGE_NAMES = {
     "tumbl": "tamil",
     "tummel": "tamil",
     "bangla": "bengali",
+    # Other names, and other spellings.
+    "gurmukhi": "punjabi",
+    "gurumukhi": "punjabi",
+    "oriya": "odia",
+    "meitei": "manipuri",
+    "meetei": "manipuri",
+    # How it wrote these when a synthetic voice said them.
+    **dict.fromkeys(("cash mary", "cash merry"), "kashmiri"),
+    **dict.fromkeys(("come honey", "com connie", "corn connie"), "konkani"),
+    **dict.fromkeys(("mally allum", "melly allum", "mally alum"), "malayalam"),
+    **dict.fromkeys(("ordea", "odea"), "odia"),
+    **dict.fromkeys(("or do", "ord do", "or two"), "urdu"),
+    **dict.fromkeys(("send tolly", "san tolly", "sand tali", "sand holly"), "santali"),
+    **dict.fromkeys(("mightily", "my tilly"), "maithili"),
+    **dict.fromkeys(("doggy", "dougie"), "dogri"),
+    "smes": "assamese",
     **{name: name for name in SPOKEN},
 }
 
 
 # Languages that people may ask for, to be told that they are not there.
 _MISSING = (
-    "malayalam telugu punjabi urdu odia assamese sanskrit nepali konkani "
-    "kashmiri sindhi bhojpuri spanish french german arabic chinese japanese korean russian "
+    "bhojpuri tulu marwari rajasthani haryanvi spanish french german arabic chinese japanese korean russian "
     "portuguese italian"
 ).split()
 
@@ -78,6 +98,16 @@ def _missing(words: str) -> str:
     return best.capitalize() if _alike(words, best) >= 0.8 else ""
 
 
+def _close_enough(name: str) -> float:
+    """
+    How much of a language's name has to be heard. The later ones are asked for less often,
+    and the short ones sound like ordinary words: "Bodo" like "body".
+    """
+    if name in FIRST:
+        return 0.72
+    return 0.8 if len(sound(name)) >= 6 else 0.9
+
+
 def _language(words: str) -> Optional[str]:
     if words in _LANGUAGE_NAMES:
         return _LANGUAGE_NAMES[words]
@@ -85,13 +115,9 @@ def _language(words: str) -> Optional[str]:
     if mixed is None:
         return None
     heard = sound(mixed[2])
-    scores = {
-        name: _alike(mixed[2], name)
-        for name in SPOKEN
-        if heard[:1] == sound(name)[:1]
-    }
+    scores = {name: _alike(mixed[2], name) for name in SPOKEN if heard[:1] == sound(name)[:1]}
     best = max(scores, key=scores.__getitem__, default="")
-    if not best or scores[best] < 0.72:
+    if not best or scores[best] < _close_enough(best):
         return None
     if mixed[1] or mixed[3]:
         return {"hindi": "hinglish", "marathi": "minglish"}.get(best)
@@ -116,7 +142,17 @@ _SWITCH = re.compile(
 # The start of the first word is easily lost, and "switch" then becomes "pitch" or "kuch".
 # With nothing else but the name of a language, it is still clear what was meant.
 _SWITCH_CUT = re.compile(r"(?:(?:\w{0,2}[iu]t?ch+|kutch|kuchh) )?(?:to|too|two|tu) (.+)")
-_GUESSES = ("canada", "tunnel", "tumble")  # words of their own, so not without "switch"
+_GUESSES = (
+    "canada",
+    "tunnel",
+    "tumble",
+    "or do",
+    "or two",
+    "doggy",
+    "dougie",
+    "mightily",
+    "smes",
+)  # words of their own, so not without "switch"
 _SWITCH_NAMED = re.compile(
     r"(?:write in|type in|speak|speak in|use|listen for|listen to|listen in) (.+)"
 )
@@ -188,7 +224,8 @@ def _script(words: str, settings: Settings) -> Optional[Command]:
     write_in = _WRITE_IN.fullmatch(words)
     if _is_devanagari(wanted) or (write_in and _is_devanagari(write_in[1])):
         # In Hinglish or Marathi this is about the script, and the language stays.
-        same = LANGUAGES[settings.language].code in ("hi", "mr")
+        chosen = LANGUAGES[settings.language]
+        same = chosen.script == "Devanagari" and settings.language != "english"
         return own if same else Command("change", {"language": "hindi", **own.changes})
     language = _language(wanted)
     if language is None or language == "english":
@@ -305,10 +342,11 @@ LONGEST_SWITCH = 6  # words, as in "switch to Hindi and English please"
 def switch_starts(words: List[str]) -> Optional[int]:
     """Where the last of these words may be "switch to Tamil", said right after other speech."""
     for i in range(len(words) - 1, max(-1, len(words) - 1 - LONGEST_SWITCH), -1):
-        word = "".join(_words(words[i]))
-        if _alike(word, "switch") >= 0.72 or word in ("change", "changed"):
-            if i + 1 == len(words) or "".join(_words(words[i + 1])) in _TO:
-                return i
+        word, after = "".join(_words(words[i])), "".join(_words("".join(words[i + 1 : i + 2])))
+        alike = 1.0 if word in ("change", "changed") else _alike(word, "switch")
+        # "Which" and "pitch" are how a model may hear it, but only "to" makes that likely.
+        if alike >= (0.65 if after in _TO[:-1] else 0.72) and (not after or after in _TO):
+            return i
         if word.endswith(("to", "tu")) and _alike(word, "switch to") >= 0.6:
             return i
     return None
@@ -318,12 +356,14 @@ def describe_language(settings: Settings) -> str:
     language = LANGUAGES[resolve(settings.language, settings.script)]
     if settings.language == "english":
         return "Indian English"
-    name = LANGUAGES[settings.language].name
-    return f"{name}, in {'Latin letters' if language.latin else language.script}"
+    only = "" if has_scripts(settings.language) else " only"
+    script = "Latin letters" if language.latin else language.script + only
+    return f"{language.name.split(' (')[0]}, in {script}"
 
 
 def available() -> str:
-    return ", ".join(LANGUAGES[name].name for name in SPOKEN)
+    names = ", ".join(LANGUAGES[name].name for name in FIRST)
+    return f"{names}, and {len(SPOKEN) - len(FIRST)} more in the tray menu"
 
 
 HELP = (

@@ -95,6 +95,15 @@ def test_impossible_devanagari_is_repaired():
 def test_impossible_letters_are_repaired_in_the_other_scripts():
     assert clean("\u0a95\u0abe\u0abe\u0aae") == "\u0a95\u0abe\u0aae"  # a second "aa" in "કામ"
     assert clean("\u0c95\u0ccd\u0ccd\u0caf\u0cbe") == "\u0c95\u0ccd\u0caf\u0cbe"
+    assert (
+        clean("\u0c16\u0c48\u0c26\u0c40\u0c15\u0c3f\u0c40")
+        == "\u0c16\u0c48\u0c26\u0c40\u0c15\u0c3f"
+    )
+    assert (
+        clean("\u0d15\u0d4d\u0d32\u0d3e\u0d38\u0d4d\u0d3f\u0d7d")
+        == "\u0d15\u0d4d\u0d32\u0d3e\u0d38\u0d3f\u0d7d"
+    )  # "ക്ലാസിൽ"
+    assert clean("ਸ਼ਹਿਰ ਵਿੱਚ") == "ਸ਼ਹਿਰ ਵਿੱਚ" and clean("ବଡ଼ ଯାଏ") == "ବଡ଼ ଯାଏ"
     # Tamil "o" may be stored as one sign or two. Both are valid.
     assert clean("\u0baa\u0bc7\u0bbe") == clean("\u0baa\u0bcb") == "\u0baa\u0bcb"
 

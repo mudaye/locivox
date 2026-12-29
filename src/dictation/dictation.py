@@ -467,7 +467,10 @@ class Dictation:
             if switch_starts(heard.split()) != 0:
                 continue
             language = LANGUAGES[take.language]  # obeying may change it
-            if self.on_command(heard):
+            tail = " ".join(words[self._switch_starts(take, words) or 0 :])
+            if self.on_command(heard) or (
+                tries > 1 and self.on_command(in_latin(tail, language.code))
+            ):
                 before = level_out(ahead.with_more_quiet(audio[:start], start))
                 text = self._engine.transcribe(before, language, self.vocabulary.names)
                 text = self.vocabulary.apply(tidy(text, language))

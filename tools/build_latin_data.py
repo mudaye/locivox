@@ -14,6 +14,10 @@ FOLDER holds these downloads. Their licences are in src/dictation/latin_data/REA
     fineweb.parquet         https://huggingface.co/datasets/HuggingFaceFW/fineweb, the first
                             60 row groups of sample/10BT/000_00000.parquet, "text" column
     cmudict.dict            https://github.com/cmusphinx/cmudict
+    aksharantar/ori.zip     https://huggingface.co/datasets/ai4bharat/Aksharantar, also asm,
+                            kok, nep, mai and san
+    wikipedia/or.parquet    https://huggingface.co/datasets/wikimedia/wikipedia, 20231101.or,
+                            also as, ne, mai, sa, and gom as kok
 """
 
 from __future__ import annotations
@@ -21,11 +25,13 @@ from __future__ import annotations
 import collections
 import difflib
 import gzip
+import json
 import math
 import multiprocessing
 import re
 import sys
 import unicodedata
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -44,7 +50,16 @@ WORDS = {  # what a word is written with
     "kn": re.compile("[\u0c81-\u0ce3]+"),
     "ta": re.compile("[\u0b82-\u0bd7]+"),
     "bn": re.compile("[\u0981-\u09e3\u200d]+"),
+    "te": re.compile("[\u0c01-\u0c63]+"),
+    "ml": re.compile("[\u0d02-\u0d63\u0d7a-\u0d7f\u200d]+"),
+    "pa": re.compile("[\u0a01-\u0a5e\u0a70-\u0a75]+"),
+    "or": re.compile("[\u0b01-\u0b63\u0b71]+"),
+    "as": re.compile("[\u0981-\u09e3\u09f0\u09f1]+"),
+    **dict.fromkeys(("kok", "ne", "mai", "sa"), re.compile("[\u0900-\u0963\u0970-\u097f]+")),
 }
+
+# Dakshina does not cover these. Aksharantar's name for each.
+AKSHARANTAR = {"or": "ori", "as": "asm", "kok": "kok", "ne": "nep", "mai": "mai", "sa": "san"}
 
 # English sounds as Indian speakers usually say them, in the letters of latin.SOUNDS.
 ARPABET = {
@@ -168,6 +183,10 @@ def plain(latin: str, language: str) -> str:
     latin = re.sub("aa+|ee+|oo+", lambda m: {"a": "a", "e": "i", "o": "u"}[m[0][0]], latin)
     if language == "bn":
         return re.sub("ey$", "e", latin.replace("chh", "ch"))
+    if language == "ne":  # "chha" is typed "cha"
+        latin = latin.replace("chh", "ch")
+    if language in ("pa", "ne", "mai", "kok"):
+        return re.sub("w", "v", re.sub("(?<=.)a$", "", latin)) or latin
     if language == "gu":
         return re.sub("a$", "", latin.replace("oae", "oe")) or latin
     if language == "ta":
@@ -206,8 +225,15 @@ def usual(options: collections.Counter, guess: str, language: str) -> str:
     group = max(sorted(groups), key=groups.get)
     if groups[group] < 2:
         return guess
+    if language in AKSHARANTAR and group.replace("a", "") == plain(guess, language).replace(
+        "a", ""
+    ):
+        return guess  # it writes many an "a" that nobody says: "asata" for "asta"
     best = max(sorted(o for o in options if plain(o, language) == group), key=options.get)
+    ending = "a" if best.endswith("a") and guess.endswith("a") else ""
     best = best if best in ("ee", "oo") else plain(best, language) or best
+    best += ending if not best.endswith("a") else ""
+    best = best.replace("chchh", "chh")
     return "a" + best if guess.startswith("aa") and re.match("a(?!a)", best) else best
 
 
@@ -224,7 +250,7 @@ def english_words() -> frozenset:
 ENGLISH: frozenset = frozenset()
 
 
-def native(folder: Path, language: str) -> None:
+def from_dakshina(folder: Path, language: str):
     dakshina = folder / "dakshina_dataset_v1.0" / language
     spellings = collections.defaultdict(collections.Counter)
     for part in ("train", "dev", "test"):
@@ -244,13 +270,43 @@ def native(folder: Path, language: str) -> None:
     with gzip.open(dakshina / "native_script_wikipedia" / file, "rt", encoding="utf-8") as lines:
         for line in lines:
             seen.update(WORDS[language].findall(composed(line)))
+    return spellings, seen
+
+
+def from_aksharantar(folder: Path, language: str):
+    """Fewer people wrote these by hand. The rest was matched up by a program."""
+    import pyarrow.parquet as pq
+
+    spellings = collections.defaultdict(collections.Counter)
+    name = AKSHARANTAR[language]
+    with zipfile.ZipFile(folder / "aksharantar" / f"{name}.zip") as files:
+        for file in files.namelist():
+            for line in files.open(file) if file.endswith(".json") else ():
+                row = json.loads(line)
+                word, latin = composed(row["native word"]), row["english word"].lower()
+                if WORDS[language].fullmatch(word) and re.fullmatch("[a-z]+", latin):
+                    by_hand = row["source"] in ("AK-Freq", "AK-Uni", "Existing")
+                    spellings[word][latin] += 2 if by_hand else 1
+    seen = collections.Counter()
+    for batch in pq.ParquetFile(folder / "wikipedia" / f"{language}.parquet").iter_batches(
+        1000, columns=["text"]
+    ):
+        for text in batch.column(0).to_pylist():
+            seen.update(WORDS[language].findall(composed(text)))
+    # Most of its words are never said. Those are spelled by rule.
+    return {w: o for w, o in spellings.items() if seen[w] > 1}, seen
+
+
+def native(folder: Path, language: str) -> None:
+    source = from_aksharantar if language in AKSHARANTAR else from_dakshina
+    spellings, seen = source(folder, language)
     total = sum(seen.values())
 
     rows = []
     for word in sorted({*spellings, *(w for w, n in seen.items() if n >= 5)}):
         guess = spell(word, language)
         options = spellings.get(word)
-        if options and language in ("gu", "kn", "ta", "bn"):
+        if options and language not in ("hi", "mr"):
             best = usual(options, guess, language)
             rows.append(f"{word}\t{'' if best == guess else best}\t{seen[word]}")
             continue

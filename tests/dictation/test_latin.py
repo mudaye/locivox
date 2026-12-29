@@ -11,6 +11,7 @@ from src.dictation.latin import (
     in_latin,
     initials,
     mostly_english,
+    native,
     spell,
     tidy,
 )
@@ -97,6 +98,39 @@ def test_other_scripts(language, written, expected):
 )
 def test_spelling_in_other_scripts(language, word, latin):
     assert spell(word, language) == latin
+
+
+@pytest.mark.parametrize(
+    "language, written, expected",
+    [
+        ("te", "ఈ ఫైల్ నాకు ఈమెయిల్ చెయ్యి ప్లీజ్", "ee file naaku email cheyyi please"),
+        ("te", "నేను రేపు ఆఫీస్కి వస్తాను", "nenu repu officeki vastanu"),
+        ("te", "అడి బయట విద్య", "adi bayata vidya"),  # not "the but with"
+        ("ml", "ഈ ഫയൽ എനിക്ക് ഇമെയിൽ ചെയ്യൂ പ്ലീസ്", "ee file enikku email cheyyu please"),
+        ("ml", "ഞാൻ നാളെ ഉൾപ്പെടുത്തി", "njan naale ulppeduthi"),
+        ("pa", "ਇਹ ਫਾਈਲ ਮੈਨੂੰ ਈਮੇਲ ਕਰ ਦਿਓ ਪਲੀਜ਼", "eh file mainu email kar dio please"),
+        ("pa", "ਤੁਸੀਂ ਕਿਵੇਂ ਹੋ", "tusi kiven ho"),
+        ("kok", "मिटींग केन्ना आसा सांग", "meeting kenna asa sang"),
+        ("ne", "तपाईँलाई कस्तो छ", "tapailai kasto cha"),
+        ("or", "ମିଟିଂ କେତେବେଳେ ଅଛି", "meeting ketebele achhi"),
+        ("as", "আপুনি কেনে আছে", "apuni kene ase"),
+        ("mai", "अहाँ केहन छी", "ahaan kehan chhi"),
+        ("sa", "मम नाम रामः", "mama nama ramah"),
+        ("hi", "कल मीटिंग है", "kal meeting hai"),
+    ],
+)
+def test_later_languages(language, written, expected):
+    assert in_latin(clean(written), language) == expected
+
+
+def test_a_language_without_word_lists_can_still_be_searched_for_commands():
+    assert in_latin("स्विच टू तमिल", "sd").startswith("switch to")
+
+
+def test_every_language_with_latin_letters_has_its_word_lists():
+    for language in LANGUAGES.values():
+        if language.latin:
+            assert native(language.code).everyday
 
 
 def test_languages_can_be_written_in_their_own_script():
