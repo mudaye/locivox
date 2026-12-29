@@ -7,6 +7,7 @@ import pytest
 
 from src.dictation import microphone_test
 from src.dictation.audio import (
+    FRAME,
     RATE,
     Microphone,
     Resampler,
@@ -14,6 +15,7 @@ from src.dictation.audio import (
     cut_point,
     has_speech,
     level_out,
+    loudness,
     load_wav,
     save_wav,
 )
@@ -319,3 +321,24 @@ def test_microphone_test_measures_each_try(sound_card, monkeypatch):
     sound_card.no_wasapi = True
     with pytest.raises(RuntimeError):
         microphone_test.measure("", "raw")
+
+
+def test_soft_ending_is_raised_but_not_the_noise():
+    talk, fade = speech(3), np.ones(3 * RATE, np.float32)
+    fade[2 * RATE :] = 0.1
+    audio = np.concatenate([(talk - noise(3)) * fade, np.zeros(RATE, np.float32)]) + noise(4)
+    before, after = loudness(audio), loudness(level_out(audio))
+    second = RATE // FRAME
+
+    def gap(levels):
+        return np.percentile(levels[second : 2 * second], 85) / np.percentile(
+            levels[int(2.3 * second) : 3 * second], 85
+        )
+
+    assert gap(after) < 0.5 * gap(before)
+    assert after[int(3.5 * second) :].max() < 0.1 * after.max()
+
+
+def test_even_speech_is_left_as_it_is():
+    talk = speech(3) * 5
+    assert np.allclose(level_out(talk), talk, atol=0.03)
