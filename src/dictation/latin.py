@@ -164,6 +164,10 @@ _LATIN_VOWELS = {
 }
 
 
+# Their first "a" is always said and typed: "घोड्यावरून" is "ghodyavarun".
+_MARATHI_ENDING = re.compile("(?<=..)(वर(ून|ती|ील)?|मध(ून|ला|ली|ले|ल्या)|कड(े|ून|ची|चा|चे|ील))$")
+
+
 @dataclass
 class _Syllable:
     consonants: List[str]
@@ -174,6 +178,11 @@ class _Syllable:
 
 def spell(word: str, language: str) -> str:
     """How people usually type a Hindi or Marathi word, judging by its letters alone."""
+    ending = _MARATHI_ENDING.search(word) if language == "mr" else None
+    if ending:
+        stem = word[: ending.start()]
+        nasal = "n" if stem.endswith("ं") else ""  # "पत्रांवरून" is "patranvarun"
+        return spell(stem, language) + nasal + spell(ending[0], language)
     word = _tidy(word).replace("ज्ञ", "ग्य" if language == "hi" else "द्न्य")
     syllables: List[_Syllable] = []
     joined = False
@@ -202,7 +211,7 @@ def spell(word: str, language: str) -> str:
             follows = "".join(after.consonants)[:1] if after else ""
             if follows and follows in "pbm":
                 s.ending = "m"
-            elif language == "mr" and (after is None or (follows and follows in "yhvrl")):
+            elif language == "mr" and (after is None or (follows and follows in "yhrl")):
                 s.ending = ""  # "काहीं", "सांगायचंय": there the dot only marks a vowel
 
     # An implied "a" is silent at the end of a word and between two spoken syllables:
@@ -317,8 +326,11 @@ class Native:
             latin = re.sub("(?<!s)ah(?=[bcdfgjklmnpqrstvz])", "eh", latin)
         return latin
 
+    def seen(self, word: str) -> int:
+        return self._words.get(word, ("", 0))[1]
+
     def likely(self, word: str) -> float:
-        seen = self._words.get(word, ("", 0))[1]
+        seen = self.seen(word)
         if seen:
             return math.log(seen / self._total)
         # Never seen: long words are, one by one, rarer.
@@ -347,6 +359,7 @@ LONG = 5  # sounds
 EVERYDAY = 2.0  # bonus for the most common Hindi and Marathi words
 EVERYDAY_SHARE = 0.001  # how often each word in everyday-*.txt is taken to occur, at least
 SUFFIX = 1.0  # penalty for reading a word as English with a Marathi ending
+JOINED = 3.0  # penalty for reading one word as two English ones
 ALONE = 0.15  # weight of an English word's own frequency, against what it follows
 
 # Marathi joins these to English words too: "मीटिंगला" is "meetingla".
@@ -404,7 +417,34 @@ def _options(word: str, language: str) -> List[_Option]:
                 score = english_words.likely(number, None) - CLOSENESS * far - SUFFIX
                 found.append(_Option(text, score, None, True))
             break
+    joined = None if native_words.seen(word) or len(sounds) < 8 else _two_words(word)
+    if joined:
+        found.append(joined)
     return found
+
+
+def _two_words(word: str) -> Optional[_Option]:
+    """The speech models sometimes join English words: "बिंजवॉचिंग" is "binge watching"."""
+    words = english()
+    best = None
+    for i in range(2, len(word) - 1):
+        if word[i] not in _CONSONANTS and word[i] not in _FULL_VOWELS or word[i - 1] == _HALANT:
+            continue
+        halves = heard(word[:i]), heard(word[i:])
+        if min(map(len, halves)) < 4:
+            continue
+        # Short words match almost anything, so both halves have to sound right.
+        first, second = (
+            [(n, far) for n, far in words.closest(half) if far <= 0.1 * len(half)]
+            for half in halves
+        )
+        for a, far_a in first:
+            for b, far_b in second:
+                score = words.likely(a, None) + words.likely(b, a) - JOINED
+                score -= CLOSENESS * (far_a + far_b)
+                if best is None or score > best.score:
+                    best = _Option(f"{words.words[a]} {words.words[b]}", score, None, True)
+    return best
 
 
 def choose(words: Sequence[str], language: str) -> List[_Option]:

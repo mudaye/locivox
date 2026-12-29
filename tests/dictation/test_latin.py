@@ -133,3 +133,15 @@ def test_common_hindi_spellings():
     written = "वो आए तो उसे कहना कि छेनू आया था"
     assert in_latin(written, "hi") == "wo aaye to use kehna ki chhenu aaya tha"
     assert in_latin("पहले रहना कहा जगह सहयोग", "hi") == "pehle rehna kaha jagah sahyog"
+
+
+def test_joined_english_words_are_split():
+    written = "बिंजवॉचिंग झालं असेल तर उठा आणि नाश्ता करा"
+    assert in_latin(written, "mr") == "binge watching zala asel tar utha ani nashta kara"
+    assert " " not in in_latin("त्याचप्रमाणे", "mr")  # a long Marathi word stays whole
+
+
+def test_marathi_endings_keep_their_vowel():
+    assert spell("घोड्यावरून", "mr") == "ghodyavarun"
+    assert spell("पत्रांवरून", "mr") == "patranvarun"
+    assert spell("माझ्याकडे", "mr") == "majhyakade"
