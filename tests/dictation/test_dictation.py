@@ -319,7 +319,7 @@ def test_command_is_obeyed_and_not_typed(world):
 def test_long_speech_is_not_checked_for_commands(world):
     world.dictation.on_command = lambda text: True
     world.dictation.prepare("hindi")
-    world.dictate(speech(7), "hindi")
+    world.dictate(speech(9), "hindi")
     assert world.pasted == ["hello there"]
 
 
