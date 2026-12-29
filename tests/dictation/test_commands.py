@@ -233,3 +233,10 @@ def test_possible_command_is_typed_with_a_hint(app):
 def test_undo_after_a_question(app):
     app.say("What are the settings?")
     assert app.say("Undo.") == "There is nothing to undo."
+
+
+def test_keeping_the_microphone_on_is_suggested_once(app):
+    # The fake recordings all begin in the middle of speech.
+    shown = [app.say("See you tomorrow.") for _ in range(5)]
+    assert [i for i, text in enumerate(shown) if "Keep the microphone on" in text] == [2]
+    assert not Settings.load().microphone_advice and not Settings.load().microphone_stays_on

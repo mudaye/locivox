@@ -43,6 +43,7 @@ logger = logging.getLogger("locivox.dictation.app")
 IDLE = 90  # seconds without dictation before testing a new model
 CHECK_EVERY = 30
 STUCK_AFTER = 15.0  # seconds; nothing the hotkey starts should take this long
+EARLY_STARTS = 3  # recordings that began mid-speech, before suggesting a setting
 RESTART = 75  # exit code that asks start-dictation.bat to start Locivox again
 COLOURS = {
     "ready": "#2f7d5b",
@@ -94,7 +95,7 @@ class App:
         self._answer = ""  # to a spoken instruction, shown once it has been carried out
         self._undo: Optional[Dict[str, str]] = None  # what the command just said changed, if any
         self._command = ""  # its words, in case they were meant to be typed
-        self._hint = ""  # shown after typing what may have been a command
+        self._hint = ""  # shown once after typing, in place of the typed text
         self._greeted = False
         self.dictation = Dictation(
             self.ladder,
@@ -210,7 +211,20 @@ class App:
         pasted = self.paster.paste(text + " ")
         self._pasted = text if pasted else ""
         self._undo = None  # "undo" is ordinary text again
+        if not self._hint:
+            self._hint = self._microphone_advice()
         return pasted
+
+    def _microphone_advice(self) -> str:
+        """Turning it on stays the person's choice, so this only says that they can."""
+        settings = self.settings
+        if settings.microphone_stays_on or not settings.microphone_advice:
+            return ""
+        if self.dictation.early_starts < EARLY_STARTS:
+            return ""
+        self.settings = settings.change("microphone_advice", "off")
+        self.settings.save()
+        return 'First words missing? Tick "Keep the microphone on" in the Locivox tray menu.'
 
     # -- spoken instructions ---------------------------------------------------
 

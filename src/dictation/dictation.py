@@ -48,10 +48,11 @@ def opening_volume(audio: List[np.ndarray]) -> str:
 
 
 def already_speaking(audio: np.ndarray) -> bool:
-    """Whether the first moment is as loud as speech, so that a word was probably cut."""
+    """Whether speech fills most of the first 0.3 s, so that a word was probably cut."""
     levels = loudness(audio)
     # Several frames, because a key that is pressed clicks.
-    return len(levels) > 10 and bool(np.median(levels[:5]) > 0.25 * np.percentile(levels, 80))
+    loud = levels[:10] > 0.25 * np.percentile(levels, 80) if len(levels) > 20 else []
+    return int(np.sum(loud)) >= 5
 
 
 class _Take:
@@ -107,6 +108,7 @@ class Dictation:
         # Recent speech for timing new models. Only ever held in memory.
         self.recent: Dict[str, Deque[np.ndarray]] = {}
         self.last_used = clock()
+        self.early_starts = 0  # recordings that began in the middle of speech
         self.fade = 0.0  # seconds after the key press before this microphone can be heard
         # Given what an English model heard. Returns True if it was an instruction to Locivox,
         # which is then not typed. None while spoken instructions are off.
@@ -326,6 +328,7 @@ class Dictation:
         logger.info("Volume at the start, every 0.1 s: %s dB", opening_volume(take.audio))
         if already_speaking(self.last_audio):
             logger.info("Speech had already begun when the recording started")
+            self.early_starts += 1
         text = tidy(" ".join(t for t in take.texts if t), LANGUAGES[take.language])
         text = self.vocabulary.apply(text)
         if not text:
