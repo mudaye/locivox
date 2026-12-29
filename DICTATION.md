@@ -244,30 +244,43 @@ Change one with `python -m src.dictation set NAME VALUE`, then restart Locivox.
 | `microphone` | system default | Part of a name from `python -m src.dictation microphones` |
 | `models_dir` | app data | Where models are kept |
 
-## Practise Bengali
+## Practise speaking
 
-Choose *Practise Bengali* in the tray menu, or run `python -m src.dictation practice`. For each of
-41 everyday phrases: listen, record yourself, and see which words Locivox recognised. *Play both*
-puts the voice and your recording side by side. The first time, it downloads the voice (77 MB)
-and, unless you already dictate in Bengali, the speech model (190 MB). After that it works offline,
-and your recordings are gone when you close the window.
+Choose *Practise speaking* in the tray menu, then Bengali, Marathi or Tamil, or run
+`python -m src.dictation practice marathi`. For each of 33 to 41 everyday phrases: listen, record
+yourself, and see which words Locivox recognised. *Play both* puts the voice and your recording
+side by side. The first time, each language downloads its voice (77 MB) and, unless you already
+dictate in it, its speech model (190 MB). After that it works offline, and your recordings are
+gone when you close the window.
+
+**If a mark is wrong**, click the word, or press its number: a word you said well that was not
+recognised, or one you said wrongly that was. Click again to take it back. *Copy marks* copies how
+many marks were wrong and in which phrases, to paste into a message. To find mistakes of the second
+kind, say a word wrongly on purpose now and then.
 
 **How far to trust it.** Locivox checks whether each word can be recognised, not how good it
 sounds.
 
-- Said by its own two voices at normal speed, about 245 of 250 words were recognised.
-- With one sound changed on purpose, it noticed 1 in 3 lost breaths ("balo" for "bhalo") and
-  fewer than half of the mix-ups of the two kinds of T and D, but hardly ever "s" for "sh".
-  These were made
-  with the voice, not by people.
-- In recordings of Bengali speakers, it doubted 7 to 8% of the words, in longer sentences than
-  these. If one word is never recognised but sounds right to you, go on.
+| | Bengali | Marathi | Tamil |
+| --- | --- | --- | --- |
+| Words of its own two voices recognised, at normal speed | 98% | 96% | 99% |
+| Words doubted in recordings of people reading longer sentences | 7% | 10% | 13% |
+| Lost breath noticed ("balo" for "bhalo") | 1 in 3 | 1 in 4 | |
+| The two kinds of T and D mixed up, noticed | under half | under half | 3 in 4 |
+| "s" for "sh", noticed | 2 of 26 | 4 of 6 | |
+| "n" for the "n" of "pani", noticed | | 2 of 16 | 1 of 6 |
+| "l" for the "zh" of "mazhai", noticed | | | 2 of 12 |
+
+The wrong sounds were made with the voices, not by people. If one word is never recognised but
+sounds right to you, go on. Noise around you makes the marks worse.
 
 The phrases and translations were written by contributors to Tatoeba. They were chosen, and their
-pronunciation written down, by Claude, and no Bengali speaker has checked them yet. The voice
-learned from speakers in India and Bangladesh; the two used here are from India.
+pronunciation written down, by Claude, and no Bengali, Marathi or Tamil speaker has checked them
+yet. The Tamil phrases are mostly in the written form, "irukkireergal", which people shorten when
+they talk. The Bengali voice learned from speakers in India and Bangladesh; the two used here are
+from India.
 
-Reading other Bengali text aloud is not possible yet: the voice needs sounds, not letters.
+Reading other text aloud is not possible yet: the voices need sounds, not letters.
 Sources and licences are in `src/dictation/practice_data/README.md`.
 
 ## Privacy
@@ -275,4 +288,6 @@ Sources and licences are in `src/dictation/practice_data/README.md`.
 Speech and text stay on the computer. Recordings are saved only during `setup`, or when you
 correct a dictation with `save_clips` on. The last few recordings are held in memory for
 testing models, and are gone when Locivox closes. The log holds timings, never your words.
+The practice window keeps the text of what it heard, and the marks, in `practice-<language>.jsonl`
+beside the settings, so that *Copy marks* can use them. Delete the file to start again.
 Dictated text passes through the clipboard, and the text that was there is put back after.

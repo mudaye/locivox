@@ -6,10 +6,20 @@ import numpy as np
 import pytest
 
 from src.dictation import practice
-from src.dictation.catalog import LANGUAGES, SPEAKERS, resolve
+from src.dictation.catalog import LANGUAGES, PRACTISED, SPEAKERS, resolve
 from src.dictation.commands import understand
 from src.dictation.latin import in_latin, mostly_english, spell, tidy
-from src.dictation.practice import CLOSE, HEARD, MISSED, Coach, compare, phrases, verdict
+from src.dictation.practice import (
+    CLOSE,
+    HEARD,
+    MISSED,
+    Attempt,
+    Coach,
+    Marks,
+    compare,
+    phrases,
+    verdict,
+)
 from src.dictation.settings import Settings
 from src.dictation.voice import adapt, describe
 
@@ -79,22 +89,59 @@ def test_bengali_by_voice(said):
     ],
 )
 def test_compare(phrase, heard, expected):
-    assert compare(phrase, heard) == expected
+    assert compare(phrase, heard, "bn") == expected
 
 
-def test_every_phrase_is_complete():
-    known = set("aæbdefhijklmnoprstuɔɖɟɡɾʃʈŋʒʰːˈˌ., ?!\u0303")
-    all_phrases = phrases()
+@pytest.mark.parametrize("language", PRACTISED)
+def test_every_phrase_is_complete(language):
+    # The Marathi and Tamil voices know these too, except that they were not given "æ" or "ʒʰ".
+    known = set("aæbcdefhijklmnoprstuvzɔəɖɟɡɪɭɳɹɻɾʃʈŋʉʊʌʒʰʲːˈˌ., ?!\u0303")
+    all_phrases = phrases(language)
     assert len({p.text for p in all_phrases}) == len(all_phrases) > 30
     for phrase in all_phrases:
         assert len(phrase.text.split()) == len(phrase.latin.split()) == len(phrase.sounds.split())
         assert phrase.english and phrase.topic
         assert set(phrase.sounds) <= known, phrase.text
-        assert compare(phrase.text, phrase.text) == [HEARD] * len(phrase.text.split())
+        assert compare(phrase.text, phrase.text, LANGUAGES[language].code) == [HEARD] * len(phrase.text.split())
+
+
+@pytest.mark.parametrize(
+    "code, phrase, heard, expected",
+    [
+        ("mr", "पोलीसांना बोलवा!", "पोलिसांना बोलवा", [HEARD] * 2),
+        ("mr", "थंड पाणी आहे का?", "थण्ड पाणी आहे का", [HEARD] * 4),  # two ways to write "n"
+        ("mr", "मला पाणी हवं आहे.", "मला पानी हवं आहे", [HEARD, CLOSE, HEARD, HEARD]),
+        ("mr", "माझा भाऊ गिटार वाजवतो.", "माझा बाऊ गिटार वाजवतो", [HEARD, CLOSE, HEARD, HEARD]),
+        ("ta", "எனக்குத் தெரியும்.", "எனக்கு தெரியும்", [HEARD] * 2),
+        ("ta", "மணி என்ன?", "மனி என்ன", [CLOSE, HEARD]),
+        ("ta", "மூன்று மகன்கள்.", "மூன்று", [HEARD, MISSED]),
+    ],
+)
+def test_compare_in_other_languages(code, phrase, heard, expected):
+    assert compare(phrase, heard, code) == expected
+
+
+def test_marathi_vowel_that_only_a_dot_shows():
+    assert in_latin("मला पाणी हवं आहे", "mr") == "mala pani hava ahe"
+
+
+def test_wrong_marks_are_kept_and_reported(tmp_path):
+    file, phrase = tmp_path / "marks.jsonl", phrases("marathi")[2]
+    marks = Marks(file, "marathi")
+    marks.add(phrase, Attempt([HEARD, CLOSE, HEARD, HEARD], "hi maji gadi ahe", ""))
+    marks.dispute({1, 2})
+    marks.dispute({1})  # changed their mind about the other
+    marks.add(phrase, Attempt([HEARD] * 4, "hi majhi gadi ahe", ""))
+    file.write_text(file.read_text(encoding="utf-8") + '{"half', encoding="utf-8")
+    report = Marks(file, "marathi").report()
+    assert "Marathi: 2 tries" in report
+    assert "recognised: 7 marks, 0 of them wrong" in report
+    assert "nearly: 1 marks, 1 of them wrong" in report
+    assert "wrong: majhi (close); heard: hi maji gadi ahe" in report
 
 
 def test_verdict_doubts_the_model_after_a_few_tries():
-    phrase = phrases()[0]
+    phrase = phrases("bengali")[0]
     results = [HEARD, MISSED, HEARD]
     assert "kemon" in verdict(phrase, results, [0, 1, 0])
     assert "may be Locivox's" in verdict(phrase, results, [0, 3, 0])
@@ -121,9 +168,10 @@ class Fakes:
         pass
 
 
-def test_coach_listens_compares_and_plays_both():
-    fakes = Fakes()
-    coach = Coach(fakes, fakes, fakes, lambda audio, rate: fakes.played.append((len(audio), rate)))
+def test_coach_listens_compares_and_plays_both(tmp_path):
+    fakes, marks = Fakes(), Marks(tmp_path / "new" / "marks.jsonl", "bengali")
+    play = lambda audio, rate: fakes.played.append((len(audio), rate))  # noqa: E731
+    coach = Coach("bengali", fakes, fakes, fakes, play, marks)
     phrase = coach.phrases[0]
     coach.start()
     assert "Nothing was heard" in coach.finish(phrase).message
@@ -136,6 +184,7 @@ def test_coach_listens_compares_and_plays_both():
     attempt = coach.finish(phrase)
     assert attempt.results == [HEARD, HEARD, MISSED]
     assert attempt.heard == "apni kemon"
+    assert "1 tries" in marks.report()
     assert coach.recorded(phrase)
     coach.play_both(phrase)
     length, rate = fakes.played[-1]

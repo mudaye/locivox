@@ -224,7 +224,8 @@ where python  # Windows
 - [x] **Phase 3: Batch processing, folder watching and custom vocabulary**
 - [x] **Phase 4: GUI Desktop App** with PyQt6
 - [x] **Dictation into any app** in Indian English, Hindi, Marathi, Hinglish, Minglish,
-  Gujarati, Kannada, Tamil and Bengali, with a small window for practising Bengali
+  Gujarati, Kannada, Tamil and Bengali, with a small window for practising Bengali,
+  Marathi and Tamil
 - [ ] **Phase 5: Advanced features** (translation, punctuation, custom vocabulary)
 - [ ] **Phase 6: Multi-platform distribution** with installers
 

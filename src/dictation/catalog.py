@@ -208,23 +208,31 @@ LANGUAGES: Dict[str, Language] = {
 }
 
 
-# Voices that read Bengali aloud. Trained on recordings of 16 people; numbers 14 and 15, both from
-# India, were understood best when the Bengali speech model listened to all of them.
 PIPER = f"{HF}/rhasspy/piper-voices/resolve/b35e8d70c72a6e090b48d2886a80bce91d8a9593"
-VOICES: Dict[str, ModelSpec] = {
-    "bn": ModelSpec(
-        id="voice-bn",
-        name="the Bengali voice",
+
+
+def _voice(code: str, country: str, name: str) -> ModelSpec:
+    source = f"{PIPER}/{code}/{code}_{country}/google/medium/{code}_{country}-google-medium"
+    return ModelSpec(
+        id=f"voice-{code}",
+        name=f"the {name} voice",
         engine="voice",
         download_mb=77,
         ram_mb=300,
-        files=tuple(
-            (name, f"{PIPER}/bn/bn_BD/google/medium/bn_BD-google-medium.{ending}")
-            for name, ending in (("model.onnx", "onnx"), ("voice.json", "onnx.json"))
-        ),
-    ),
+        files=(("model.onnx", f"{source}.onnx"), ("voice.json", f"{source}.onnx.json")),
+    )
+
+
+# Languages with phrases to practise, and the voices that say them.
+PRACTISED = ("bengali", "marathi", "tamil")
+VOICES: Dict[str, ModelSpec] = {
+    "bn": _voice("bn", "BD", "Bengali"),
+    "mr": _voice("mr", "IN", "Marathi"),
+    "ta": _voice("ta", "IN", "Tamil"),
 }
-SPEAKERS = {"bn": (14, 15)}
+# Each voice learned from many people. These two were understood best when the speech model of
+# their language listened to all of them. The Bengali ones are from India.
+SPEAKERS = {"bn": (14, 15), "mr": (6, 8), "ta": (15, 27)}
 
 
 def ladder(language: str) -> List[ModelSpec]:
