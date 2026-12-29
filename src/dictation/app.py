@@ -12,7 +12,8 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Callable, Dict, Optional
+from collections import deque
+from typing import Callable, Deque, Dict, List, Optional
 
 import numpy as np
 import psutil
@@ -96,6 +97,10 @@ class App:
         self._undo: Optional[Dict[str, str]] = None  # what the command just said changed, if any
         self._command = ""  # its words, in case they were meant to be typed
         self._hint = ""  # shown once after typing, in place of the typed text
+        self._unsure: List[str] = []  # what each model heard, when it was no command
+        # The last short dictations that were typed, for reporting a command that failed.
+        # Only ever held in memory.
+        self._heard: Deque[str] = deque(maxlen=10)
         self._greeted = False
         self.dictation = Dictation(
             self.ladder,
@@ -211,6 +216,7 @@ class App:
         pasted = self.paster.paste(text + " ")
         self._pasted = text if pasted else ""
         self._undo = None  # "undo" is ordinary text again
+        self._remember(text)
         if not self._hint:
             self._hint = self._microphone_advice()
         return pasted
@@ -232,11 +238,10 @@ class App:
         """Carry out an instruction. False if this was ordinary speech, to be typed."""
         heard = self.vocabulary.apply(heard)
         command = understand(heard, self.settings, self._undo is not None)
-        self._hint = ""
         if command is None:
-            if looks_like_one(heard):
-                self._hint = f'Typed. If that was a command, I heard: "{shorten(heard)}"'
+            self._unsure.append(heard)
             return False
+        self._unsure = []
         logger.info("Voice command: %s %s", command.kind, command.changes)
         if command.kind == "type":
             changes, words = self._undo or {}, self._command
@@ -275,6 +280,31 @@ class App:
                 return True
         self.dictation.prepare(self.language)  # which shows the answer
         return True
+
+    def _remember(self, typed: str) -> None:
+        """Keep what was heard, and say so if it may have been a command."""
+        heard, self._unsure = self._unsure, []
+        self._hint = ""
+        if not heard or len(typed.split()) > 10:
+            return
+        versions = list(dict.fromkeys([*heard, typed]))
+        self._heard.append(" | ".join(versions))
+        likely = next((text for text in versions if looks_like_one(text)), None)
+        if likely:
+            self._hint = (
+                f'Typed. If that was a command, I heard: "{shorten(likely)}" '
+                "The tray menu can copy this."
+            )
+
+    def _copy_heard(self) -> None:
+        import pyperclip
+
+        try:
+            pyperclip.copy("\n".join(self._heard))
+        except pyperclip.PyperclipException as e:
+            self._notify(f"Could not copy: {e}")
+            return
+        self._notify(f"Copied the last {len(self._heard)} short dictations, as they were heard.")
 
     def _describe(self, changes: Dict[str, str], already: bool) -> str:
         now = "Already" if already else "Now"
@@ -380,6 +410,12 @@ class App:
             'Voice commands, such as "switch to Tamil"',
             lambda: self._change(voice_commands="off" if self.settings.voice_commands else "on"),
             checked=lambda _: self.settings.voice_commands,
+        )
+        yield item(
+            "Copy what was heard, to report a failed command",
+            self._copy_heard,
+            enabled=bool(self._heard),
+            visible=self.settings.voice_commands,
         )
         yield item("Test the microphone...", self._test_microphone)
         yield menu.SEPARATOR
@@ -492,6 +528,7 @@ class App:
             if state == "ready":
                 self._refresh()
         if state == "opening":
+            self._unsure = []
             self.overlay.show("Wait, opening the microphone...", COLOURS[state])
         elif state == "recording":
             self._say(f"Listening. {self.how_to_end}", COLOURS[state], meter=True)

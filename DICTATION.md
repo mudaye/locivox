@@ -91,7 +91,11 @@ same keys and say, in English, whichever language you dictate in:
 - Commands are not typed. The answer appears in the bar at the bottom of the screen.
 - It is a command only if you say nothing else while holding the keys. "We should switch to Tamil"
   is typed.
-- If Locivox types something that may have been a command, the bar shows what it heard.
+- If a command gets typed, choose *Copy what was heard, to report a failed command* in the tray
+  menu. It copies the last ten short dictations as each model heard them. They are kept only in
+  memory.
+- The first word is easily lost while the microphone is off between dictations. Tick *Keep the
+  microphone on* if commands often fail.
 - "Hinglish" and "Minglish" are nearly always heard as "English", so use the names in the table.
 - The small English model checks dictations of up to 8 seconds, in every language. Longer
   ones are never commands. For Hindi and Marathi this takes about 500 MB more memory.
