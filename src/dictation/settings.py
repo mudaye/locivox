@@ -42,6 +42,7 @@ class Settings:
     microphone_stays_on: bool = False  # so that words spoken with the key press are kept
     microphone_way: str = ""  # how to open it, chosen by the microphone test
     microphone_fade: float = 0.0  # seconds before it can be heard, from the same test
+    voice_commands: bool = False  # "switch to Tamil" changes the language instead of being typed
     models_dir: str = field(default_factory=lambda: str(data_dir() / "models"))
 
     def __post_init__(self) -> None:
