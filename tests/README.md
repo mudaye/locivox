@@ -107,7 +107,7 @@ Tests run automatically on GitHub Actions for:
 - Every push to main branch
 - Every pull request
 - Python versions: 3.9, 3.10, 3.11, 3.12
-- OS: Ubuntu, macOS, Windows
+- OS: Ubuntu, Windows
 
 ## Test Guidelines
 
