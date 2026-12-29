@@ -808,7 +808,11 @@ def mostly_english(text: str, language: str) -> bool:
 
 
 def mend(text: str) -> str:
-    """The Bengali model sometimes writes one vowel twice, or its nasal dot too early."""
+    """
+    The Bengali model sometimes writes one vowel twice, or its nasal dot too early. Any
+    Indian model may double the sign that joins two letters, which no script allows.
+    """
+    text = re.sub("([\u094d\u09cd\u0a4d\u0acd\u0b4d\u0bcd\u0c4d\u0ccd\u0d4d])\\1+", r"\1", text)
     text = re.sub("ঁ([া-ৌ])", r"\1ঁ", text)
     return re.sub("([া-ৌ])ঁ?[া-ৌ]+(ঁ?)", r"\1\2", text)
 

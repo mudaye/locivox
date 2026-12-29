@@ -12,7 +12,7 @@ from src.dictation.audio import RATE
 from src.dictation.caret import Watcher, sensible
 from src.dictation.catalog import MODELS
 from src.dictation.clips import Clip
-from src.dictation.commands import may_become_one
+from src.dictation.commands import may_become_one, switch_starts
 from src.dictation.keyboard import Paster
 from src.dictation.live_models import LIVE, Score, measure, verdict
 from src.dictation.overlay import beside
@@ -222,6 +222,60 @@ def test_a_command_in_the_middle_changes_the_language(world):  # noqa: F811
     world.dictation.wait()
     assert " ".join(typed + world.pasted) == "ek don teen"
     assert world.dictation.last.language == "marathi" and world.states[-1] == "ready"
+
+
+@pytest.mark.parametrize(
+    "words, start",
+    [
+        ("Welcome meeting. Switch to Minglish.", 2),
+        ("pathinaaru suvitcha to malaiyalam", 1),
+        ("bhalobashi scchito tamil", 1),
+        ("then switch", 1),
+        ("switch off the light", None),
+        ("which to choose", None),
+        ("we had to switch to the other train because of rain", None),
+    ],
+)
+def test_a_switch_may_start_after_other_words(words, start):
+    assert switch_starts(words.split()) == start
+
+
+@pytest.mark.parametrize("release", [False, True])
+@pytest.mark.parametrize("gap, obeyed", [(0.35, True), (0, False)])
+def test_a_switch_right_after_other_words(world, gap, obeyed, release):  # noqa: F811
+    """With a short pause before it, it is one. Without, it is part of the sentence."""
+    typed, asked = phrases(world), []
+    dictation = world.dictation
+
+    class Model:
+        def transcribe(self, audio, language, names=()):
+            if len(audio) < 2 * RATE:
+                return "Switch to Tamil."
+            whole = len(audio) > 3.8 * RATE
+            return "one two three" + (" switch to Tamil." if whole else "")
+
+    dictation.create = lambda *a: Model()
+
+    def obey(heard):
+        if heard != "Switch to Tamil." or asked:
+            return False
+        asked.append(heard)
+        return True
+
+    dictation.on_command = obey
+    dictation.prepare("english")
+    dictation.wait()
+    dictation.start("english")
+    sound = [speech(3), noise(gap), speech(1.2), noise(0.1 if release else 1)]
+    everything = np.concatenate(sound)
+    for i in range(0, len(everything), 800):
+        world.microphone.say(everything[i : i + 800])
+        dictation.wait()
+    dictation.stop()
+    dictation.wait()
+    text = " ".join(typed + world.pasted)
+    assert text == "one two three" + ("" if obeyed else " switch to Tamil.")
+    assert bool(asked) == obeyed
 
 
 def test_only_words_still_to_come_are_shown(world):  # noqa: F811

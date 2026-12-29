@@ -14,6 +14,7 @@ from src.dictation.audio import FRAME, RATE, loudness, soft_level
 
 PAUSE = 0.2  # seconds of quiet that make it worth reading what there is
 SETTLED = 0.35  # seconds of quiet after which no late last word is expected
+GAP = 0.2  # seconds of quiet that set an instruction apart from the words before it
 PHRASE = 0.6  # seconds of quiet that end a phrase, which can then be pasted
 SHORTEST_PHRASE = 2.0  # seconds; anything less waits for more, as models need some context
 LOOK_EVERY = RATE // 10  # samples between looks at new sound
@@ -73,6 +74,14 @@ def sounding_for(audio: np.ndarray) -> float:
     levels = loudness(audio)
     loud = np.flatnonzero(levels > soft_level(levels)) if len(levels) else levels
     return (int(loud[-1]) + 1 - int(loud[0])) * FRAME / RATE if len(loud) else 0.0
+
+
+def after_gaps(audio: np.ndarray) -> List[int]:
+    """The middle of each short pause, in samples, beginning with the last one."""
+    levels = loudness(audio)
+    loud = np.flatnonzero(levels > soft_level(levels)) if len(levels) else levels
+    gaps = np.flatnonzero(np.diff(loud) * FRAME >= GAP * RATE)
+    return [int(loud[i] + loud[i + 1]) // 2 * FRAME for i in gaps[::-1]]
 
 
 def quiet_for(audio: np.ndarray) -> float:

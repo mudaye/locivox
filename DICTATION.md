@@ -264,7 +264,7 @@ Locivox works as it did before, with the same models.
   different one. So this option switches Locivox to pressing. Words go to the window in front at
   that moment, and are not corrected later.
   With voice commands on, you can also say one in the middle, such as "switch to Marathi", with a
-  pause before and after. Words that sound like the start of a command wait until that is clear.
+  short pause before it and a longer one after. Words that sound like the start of a command wait until that is clear.
 - **Show the words while I speak.** The model reads your speech again about once a second, or
   less often if it is slow, and shows the words in the status window. White words are settled and
   grey ones may change. They are not typed into your document from there. There is no status

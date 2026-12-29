@@ -19,7 +19,7 @@ import numpy as np
 from src.dictation import ahead, engines
 from src.dictation.audio import CONNECTING, RATE, Segmenter, has_speech, level_out, loudness
 from src.dictation.catalog import LANGUAGES, MODELS, ModelSpec
-from src.dictation.commands import HINTS, LONGEST, may_become_one
+from src.dictation.commands import HINTS, LONGEST, may_become_one, switch_starts
 from src.dictation.ladder import Ladder
 from src.dictation.latin import in_latin, tidy
 from src.dictation.store import ModelStore
@@ -27,6 +27,8 @@ from src.dictation.text import Vocabulary
 
 logger = logging.getLogger("locivox.dictation")
 
+LONGEST_SWITCH = 4.0  # seconds for an instruction at the end of a phrase
+MOST_GAPS = 3  # places to look for it
 SHORTEST = 0.3  # seconds; anything less is an accidental tap
 MUTED = 0.0005  # a working microphone always picks up more than this
 
@@ -335,8 +337,8 @@ class Dictation:
             return False
         return self.on_command(self._hear_command(self.last_audio))
 
-    def _hear_command(self, audio: np.ndarray) -> str:
-        return self._command_engine.transcribe(
+    def _hear_command(self, audio: np.ndarray, engine: Optional[engines.Engine] = None) -> str:
+        return (engine or self._command_engine).transcribe(
             level_out(audio), LANGUAGES["english"], [*self.vocabulary.names, *HINTS]
         )
 
@@ -355,9 +357,11 @@ class Dictation:
         """Paste the words that will not change any more, in the middle of a phrase."""
         if take is not self._take or self.paste_phrase is None or take.typed_from < len(take.texts):
             return  # released, or an earlier phrase could not be pasted yet
-        if self.on_command is not None and not take.out:
-            if may_become_one(in_latin(" ".join(safe), LANGUAGES[take.language].code)):
+        if self.on_command is not None:
+            latin = in_latin(" ".join(safe), LANGUAGES[take.language].code)
+            if not take.out and may_become_one(latin):
                 return
+            safe = safe[: self._switch_starts(take, safe)]
         new = ahead.after(take.out, safe) if len(safe) >= len(take.out) else []
         if new and self.paste_phrase(" ".join(new)):
             take.out += new
@@ -369,6 +373,7 @@ class Dictation:
         if self._phrase_is_command(take, audio, heard):
             self._show_coming(take, [])
             return
+        self._obey_the_end(take, audio, released=False)
         rest = self._rest(take)
         if not rest or self.paste_phrase(" ".join(rest)):
             self._typed(take, rest)
@@ -398,6 +403,40 @@ class Dictation:
         del take.texts[take.typed_from :]
         take.obeyed = True
         return True
+
+    def _switch_starts(self, take: _Take, words: List[str]) -> Optional[int]:
+        code = LANGUAGES[take.language].code
+        return switch_starts([in_latin(word, code) for word in words])
+
+    def _obey_the_end(self, take: _Take, audio: np.ndarray, released: bool) -> None:
+        """
+        Carry out a "switch to Tamil" at the end of a phrase, if there was a short pause
+        before it, and leave it out of the text.
+        """
+        if self.on_command is None or take.typed_from == len(take.texts):
+            return
+        words = self._clean(take, take.texts[take.typed_from :]).split()
+        tries = MOST_GAPS if self._switch_starts(take, words) else 0
+        # The Indian models may write nothing at all for English words. Listening for them
+        # takes a moment, though, and nobody should have to wait for that at the end.
+        if not tries and take.language != "english" and self._command_engine and not released:
+            tries = 1
+        for start in ahead.after_gaps(audio)[:tries]:
+            if len(audio) - start > LONGEST_SWITCH * RATE:
+                return
+            heard = self._hear_command(audio[start:], self._command_engine or self._engine)
+            if switch_starts(heard.split()) != 0:
+                continue
+            language = LANGUAGES[take.language]  # obeying may change it
+            if self.on_command(heard):
+                before = level_out(ahead.with_more_quiet(audio[:start], start))
+                text = self._engine.transcribe(before, language, self.vocabulary.names)
+                text = self.vocabulary.apply(tidy(text, language))
+                # Whatever was pasted already has to count as said.
+                rest = ahead.after(take.out, text.split())
+                take.texts[take.typed_from :] = [" ".join(take.out + rest)]
+                take.obeyed = True
+                return
 
     def _clean(self, take: _Take, texts: List[str]) -> str:
         text = tidy(" ".join(t for t in texts if t), LANGUAGES[take.language])
@@ -517,6 +556,8 @@ class Dictation:
         self._segment(take, last, take.segments)
         if by_phrase and self._phrase_is_command(take, last, heard):
             return
+        if self.paste_phrase is not None:
+            self._obey_the_end(take, last, released=True)
         logger.info("Volume at the start, every 0.1 s: %s dB", opening_volume(take.audio))
         if already_speaking(self.last_audio):
             logger.info("Speech had already begun when the recording started")
@@ -557,7 +598,8 @@ class Dictation:
 
     def _note_timing(self, take: _Take, seconds: float, took: float, ready: float) -> None:
         on = [n for n, yes in (("sooner", self.paste_sooner), ("words", self.on_words),
-                               ("phrases", self.paste_phrase)) if yes]
+                               ("phrases", self.paste_phrase),
+                               ("cursor", self.only_new_words)) if yes]
         line = (
             f"{seconds:.1f} s of {take.language} [{' and '.join(on) or 'as usual'}]: "
             f"{took:.2f} s = {take.closed_at - take.released_at:.2f} listening on "

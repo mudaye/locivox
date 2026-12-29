@@ -209,3 +209,9 @@ def test_marathi_endings_keep_their_vowel():
     assert spell("घोड्यावरून", "mr") == "ghodyavarun"
     assert spell("पत्रांवरून", "mr") == "patranvarun"
     assert spell("माझ्याकडे", "mr") == "majhyakade"
+
+
+def test_a_joining_sign_is_never_doubled():
+    from src.dictation.latin import mend
+
+    assert mend("শ্রেষ্্ট") == "শ্রেষ্ট" and mend("नमस्ते") == "नमस्ते"
