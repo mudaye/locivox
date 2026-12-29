@@ -114,8 +114,9 @@ Each language starts on its first model and moves right only when that is an imp
 | Gujarati | IndicConformer Gujarati with Parakeet small |
 | Kannada | IndicConformer Kannada with Parakeet small |
 | Tamil | IndicConformer Tamil with Parakeet small |
+| Bengali | IndicConformer Bengali with Parakeet small |
 
-Gujarati, Kannada and Tamil have one entry each, which also handles English mixed in. Each model
+Gujarati, Kannada, Tamil and Bengali have one entry each, which also handles English mixed in. Each model
 is a download of about 190 MB. To test one on your own voice, run
 `python -m src.dictation setup` again and choose that language.
 
@@ -125,8 +126,8 @@ Hindi and Marathi are written in Latin letters: "kal meeting hai", "mala udya me
 Devanagari, tick *Write Hindi and Marathi in Devanagari* in the tray menu. In Devanagari,
 English words are written by sound ("मीटिंग"), unless you have Flex.
 
-Gujarati, Kannada and Tamil work the same way: "kale meeting chhe", "naale meeting ide",
-"naalaikku meeting irukku". The tray menu offers their own script while one of them is chosen.
+Gujarati, Kannada, Tamil and Bengali work the same way: "kale meeting chhe", "naale meeting ide",
+"naalaikku meeting irukku", "kal meeting ache". The tray menu offers their own script while one of them is chosen.
 The choice is shared, so changing language keeps it.
 
 The IndicConformer models write only Devanagari, so Locivox converts it, and works out which
@@ -140,7 +141,11 @@ On 200 recordings of everyday speech in each of the newer languages, about 85% o
 in Gujarati and Kannada and 80% in Tamil got their right spelling. On 120 other recordings each,
 about 2% of the native words wrongly became English ones. Claude judged both by eye, so treat
 them as estimates. To stop a common word from turning English, add it to `everyday-gu.txt`,
-`everyday-kn.txt` or `everyday-ta.txt` in `src/dictation/latin_data`.
+`everyday-kn.txt`, `everyday-ta.txt` or `everyday-bn.txt` in `src/dictation/latin_data`.
+
+Bengali was tested on 201 recordings: 15% of the words were wrong in read sentences, and 14% in
+everyday speech from a collection that the model's makers also use. Mixed Bengali and English was
+tried only on a few written sentences.
 
 - If an English word comes out wrong, fix it with *Fix the last dictation* and tick *Always
   change*.
@@ -164,12 +169,13 @@ processor was a server's, so your timings will differ; Locivox measures your com
 | Gujarati, read sentences | IndicConformer Gujarati | 16% | 0.5 s |
 | Kannada, read sentences | IndicConformer Kannada | 18% | 0.5 s |
 | Tamil, read sentences | IndicConformer Tamil | 26% | 0.5 s |
+| Bengali, read sentences | IndicConformer Bengali | 15% | 0.4 s |
 | Hinglish | Hinglish Apex | not measured | 5.3 s, over the limit |
 
 For comparison, Whisper base got 20% and 37% of the English words wrong, in 1.0 to 1.2 s.
 Older processors, without the AVX-512 or VNNI instructions, take longer than this table.
 
-The English, Gujarati, Kannada and Tamil rows use 60 recordings each and the others 15 to 25.
+The English, Gujarati, Kannada, Tamil and Bengali rows use 60 recordings each and the others 15 to 25.
 Spelling differences count as mistakes. Kannada and Tamil join several words into one, so one wrong
 sound costs more there: in Kannada, 5% of the letters were wrong. In everyday speech, more words
 differ from the reference: 20% in Gujarati and 36 to 39% in Kannada and Tamil. Part of that is
@@ -237,6 +243,32 @@ Change one with `python -m src.dictation set NAME VALUE`, then restart Locivox.
 | `voice_commands` | `off` | Obey instructions such as "switch to Tamil" |
 | `microphone` | system default | Part of a name from `python -m src.dictation microphones` |
 | `models_dir` | app data | Where models are kept |
+
+## Practise Bengali
+
+Choose *Practise Bengali* in the tray menu, or run `python -m src.dictation practice`. For each of
+41 everyday phrases: listen, record yourself, and see which words Locivox recognised. *Play both*
+puts the voice and your recording side by side. The first time, it downloads the voice (77 MB)
+and, unless you already dictate in Bengali, the speech model (190 MB). After that it works offline,
+and your recordings are gone when you close the window.
+
+**How far to trust it.** Locivox checks whether each word can be recognised, not how good it
+sounds.
+
+- Said by its own two voices at normal speed, about 245 of 250 words were recognised.
+- With one sound changed on purpose, it noticed 1 in 3 lost breaths ("balo" for "bhalo") and
+  fewer than half of the mix-ups of the two kinds of T and D, but hardly ever "s" for "sh".
+  These were made
+  with the voice, not by people.
+- In recordings of Bengali speakers, it doubted 7 to 8% of the words, in longer sentences than
+  these. If one word is never recognised but sounds right to you, go on.
+
+The phrases and translations were written by contributors to Tatoeba. They were chosen, and their
+pronunciation written down, by Claude, and no Bengali speaker has checked them yet. The voice
+learned from speakers in India and Bangladesh; the two used here are from India.
+
+Reading other Bengali text aloud is not possible yet: the voice needs sounds, not letters.
+Sources and licences are in `src/dictation/practice_data/README.md`.
 
 ## Privacy
 

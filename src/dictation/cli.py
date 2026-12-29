@@ -49,6 +49,7 @@ def _parser() -> argparse.ArgumentParser:
     add("setup", setup, "choose a language and record a few sentences to test models with")
     add("update", update, "get the newest version")
     add("status", status, "show this computer, the models in use and what comes next")
+    add("practice", practice, "learn Bengali phrases: listen, repeat and compare")
     add("microphones", microphones, "list microphones")
     add("toggle", toggle, "start or stop recording in the running app (Linux and macOS)")
     command = add("test", test, "test the next model up now, instead of when idle")
@@ -204,6 +205,13 @@ def status(args) -> int:
     print("\nSettings:")
     for key, value in asdict(settings).items():
         print(f"  {key}: {value}")
+    return 0
+
+
+def practice(args) -> int:
+    from src.dictation.practice_window import main as open_window
+
+    open_window()
     return 0
 
 

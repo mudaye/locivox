@@ -8,8 +8,8 @@ combined.
 
 | File | Holds | Made from | Licence |
 | --- | --- | --- | --- |
-| `hi.tsv.gz`, `mr.tsv.gz`, `gu.tsv.gz`, `kn.tsv.gz`, `ta.tsv.gz` | Hindi, Marathi, Gujarati, Kannada and Tamil words, how people type them in Latin letters, and how often they occur | [Dakshina](https://github.com/google-research-datasets/dakshina) by Google Research | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), which also applies to these files |
-| `everyday-gu.txt`, `everyday-kn.txt`, `everyday-ta.txt` | Common words in speech, and how to type some of them | Written for Locivox, with the most frequent words in the transcripts of [IndicVoices](https://huggingface.co/datasets/ai4bharat/IndicVoices) by AI4Bharat | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `hi.tsv.gz`, `mr.tsv.gz`, `gu.tsv.gz`, `kn.tsv.gz`, `ta.tsv.gz`, `bn.tsv.gz` | Hindi, Marathi, Gujarati, Kannada, Tamil and Bengali words, how people type them in Latin letters, and how often they occur | [Dakshina](https://github.com/google-research-datasets/dakshina) by Google Research | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), which also applies to these files |
+| `everyday-gu.txt`, `everyday-kn.txt`, `everyday-ta.txt`, `everyday-bn.txt` | Common words in speech, and how to type some of them | Written for Locivox, with the most frequent words in the transcripts of [IndicVoices](https://huggingface.co/datasets/ai4bharat/IndicVoices) by AI4Bharat | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `english.npz` | How often English words and pairs of words occur | [SODA](https://huggingface.co/datasets/allenai/soda) by the Allen Institute for AI | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | | | [FineWeb](https://huggingface.co/datasets/HuggingFaceFW/fineweb) by Hugging Face | [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/) |
 | | How English words are pronounced | [CMUdict](https://github.com/cmusphinx/cmudict) by Carnegie Mellon University | BSD 2-Clause, below |

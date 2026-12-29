@@ -24,7 +24,7 @@ from src.dictation.text import sound
 
 LONGEST = 8.0  # seconds; time to say it twice
 # Words for the English model to expect.
-HINTS = ("English", "Hindi", "Marathi", "Hinglish", "Gujarati", "Kannada", "Tamil")
+HINTS = ("English", "Hindi", "Marathi", "Hinglish", "Gujarati", "Kannada", "Tamil", "Bengali")
 
 
 @dataclass(frozen=True)
@@ -54,13 +54,14 @@ _LANGUAGE_NAMES = {
     "tumble": "tamil",
     "tumbl": "tamil",
     "tummel": "tamil",
+    "bangla": "bengali",
     **{name: name for name in SPOKEN},
 }
 
 
 # Languages that people may ask for, to be told that they are not there.
 _MISSING = (
-    "malayalam telugu bengali bangla punjabi urdu odia assamese sanskrit nepali konkani "
+    "malayalam telugu punjabi urdu odia assamese sanskrit nepali konkani "
     "kashmiri sindhi bhojpuri spanish french german arabic chinese japanese korean russian "
     "portuguese italian"
 ).split()

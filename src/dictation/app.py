@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 from collections import deque
+from pathlib import Path
 from typing import Callable, Deque, Dict, List, Optional
 
 import numpy as np
@@ -102,6 +103,7 @@ class App:
         # Only ever held in memory.
         self._heard: Deque[str] = deque(maxlen=10)
         self._greeted = False
+        self._practice: Optional[subprocess.Popen] = None  # the window for learning Bengali
         self.dictation = Dictation(
             self.ladder,
             self.store,
@@ -419,6 +421,7 @@ class App:
         )
         yield item("Test the microphone...", self._test_microphone)
         yield menu.SEPARATOR
+        yield item("Practise Bengali: listen and repeat...", self._practise)
         yield item("My names...", self._edit_names)
         yield item("Fix the last dictation...", self._fix, enabled=self.dictation.last is not None)
         yield item(
@@ -618,6 +621,12 @@ class App:
 
         threading.Thread(target=edit, name="names", daemon=True).start()
 
+    def _practise(self) -> None:
+        if self._practice is None or self._practice.poll() is not None:
+            command = [sys.executable, "-m", "src.dictation.practice_window"]
+            hidden = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            self._practice = subprocess.Popen(command, creationflags=hidden)
+
     def _ask(self, window: str, request: dict, timeout: Optional[float] = None) -> Optional[dict]:
         """
         Open a window and wait for the answer, which is None if it was cancelled.
@@ -677,10 +686,12 @@ def readable(hotkey: str) -> str:
     return "+".join(names.get(k, k.capitalize()) for k in keys)
 
 
-def start_logging() -> None:
-    paths.log_file().parent.mkdir(parents=True, exist_ok=True)
+def start_logging(file: Optional[Path] = None) -> None:
+    """Each process needs a file of its own, because Windows cannot rotate one that is shared."""
+    file = file or paths.log_file()
+    file.parent.mkdir(parents=True, exist_ok=True)
     handler = logging.handlers.RotatingFileHandler(
-        paths.log_file(), maxBytes=1_000_000, backupCount=1, encoding="utf-8"
+        file, maxBytes=1_000_000, backupCount=1, encoding="utf-8"
     )
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     root = logging.getLogger("locivox.dictation")

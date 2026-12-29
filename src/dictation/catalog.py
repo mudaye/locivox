@@ -134,11 +134,13 @@ MODELS: Dict[str, ModelSpec] = {
         _indic("gu", "Gujarati"),
         _indic("kn", "Kannada"),
         _indic("ta", "Tamil"),
+        _indic("bn", "Bengali"),
         _with_english("hi", "Hindi"),
         _with_english("mr", "Marathi"),
         _with_english("gu", "Gujarati"),
         _with_english("kn", "Kannada"),
         _with_english("ta", "Tamil"),
+        _with_english("bn", "Bengali"),
         _hinglish("apex", 1000, 2200),
         ModelSpec(
             id="flex",
@@ -201,8 +203,28 @@ LANGUAGES: Dict[str, Language] = {
         *_with_own_script("gujarati", "Gujarati", "gu"),
         *_with_own_script("kannada", "Kannada", "kn"),
         *_with_own_script("tamil", "Tamil", "ta"),
+        *_with_own_script("bengali", "Bengali", "bn"),
     )
 }
+
+
+# Voices that read Bengali aloud. Trained on recordings of 16 people; numbers 14 and 15, both from
+# India, were understood best when the Bengali speech model listened to all of them.
+PIPER = f"{HF}/rhasspy/piper-voices/resolve/b35e8d70c72a6e090b48d2886a80bce91d8a9593"
+VOICES: Dict[str, ModelSpec] = {
+    "bn": ModelSpec(
+        id="voice-bn",
+        name="the Bengali voice",
+        engine="voice",
+        download_mb=77,
+        ram_mb=300,
+        files=tuple(
+            (name, f"{PIPER}/bn/bn_BD/google/medium/bn_BD-google-medium.{ending}")
+            for name, ending in (("model.onnx", "onnx"), ("voice.json", "onnx.json"))
+        ),
+    ),
+}
+SPEAKERS = {"bn": (14, 15)}
 
 
 def ladder(language: str) -> List[ModelSpec]:
@@ -219,6 +241,7 @@ SPOKEN = (
     "gujarati",
     "kannada",
     "tamil",
+    "bengali",
 )
 
 
