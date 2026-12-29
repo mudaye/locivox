@@ -16,7 +16,7 @@ from typing import Callable, Deque, Dict, List, Optional
 
 import numpy as np
 
-from src.dictation import engines
+from src.dictation import ahead, engines
 from src.dictation.audio import CONNECTING, RATE, Segmenter, has_speech, level_out, loudness
 from src.dictation.catalog import LANGUAGES, MODELS, ModelSpec
 from src.dictation.commands import HINTS, LONGEST
@@ -69,6 +69,14 @@ class _Take:
         self.sound_at: Optional[float] = None  # when sound started to arrive
         self.live = False  # the person has been told to speak
         self.cancelled = False
+        self.closed_at = 0.0  # when the microphone stopped listening
+        # For the experiments, which read speech before it is finished.
+        self.segments = 0  # already handed over
+        self.reading: Optional[ahead.Reading] = None
+        self.words: List[str] = []  # as last shown
+        self.unlooked = 0  # samples since the last look for something to read
+        self.asked = threading.Event()  # a reading is on its way
+        self.next_words = 0.0  # when to update them
 
 
 class Dictation:
@@ -114,6 +122,11 @@ class Dictation:
         # Locivox, which is then not typed. None while spoken instructions are off.
         self.on_command: Optional[Callable[[str], bool]] = None
         self._command_engine: Optional[engines.Engine] = None
+        # Two experiments. While both are off, speech is read only at long pauses and the end.
+        self.paste_sooner = False
+        self.on_words: Optional[Callable[[str, str], None]] = None  # settled, and may change
+        # Where the time went in recent dictations. Holds no text.
+        self.timings: Deque[str] = deque(maxlen=20)
         self._take: Optional[_Take] = None
         self._working = threading.Event()
         self._jobs: "queue.Queue[Optional[Callable[[], None]]]" = queue.Queue()
@@ -153,7 +166,10 @@ class Dictation:
             self.on_level(float(np.sqrt(np.mean(block * block))) if len(block) else 0.0)
             segment = take.segmenter.add(block)
             if segment is not None:
-                self._jobs.put(lambda: self._segment(take, segment))
+                number, take.segments = take.segments, take.segments + 1
+                self._jobs.put(lambda: self._segment(take, segment, number))
+            if self.paste_sooner or self.on_words is not None:
+                self._look(take, len(block))
 
         self.on_state("opening")
         try:
@@ -166,10 +182,17 @@ class Dictation:
 
     def stop(self) -> None:
         released_at = self.clock()
-        take = self._end(self.microphone.finish)
+        finish = self.microphone.finish
+        if self.paste_sooner and self._take is not None:
+            segmenter = self._take.segmenter
+            finish = lambda: self.microphone.finish(  # noqa: E731
+                lambda: ahead.quiet_for(segmenter.so_far()[1]) >= ahead.SETTLED
+            )
+        take = self._end(finish)
         if take is None:
             return
         take.released_at = released_at
+        take.closed_at = self.clock()
         if sum(map(len, take.audio)) < SHORTEST * RATE:
             take.cancelled = True
             self.on_state("ready")
@@ -296,19 +319,91 @@ class Dictation:
             return False
         if text:
             return self.on_command(in_latin(text, LANGUAGES[take.language].code))
+        reading = take.reading
+        if reading and reading.command and reading.covers(0, self.last_audio):
+            return self.on_command(reading.command)
         if self._command_engine is None or not has_speech(self.last_audio):
             return False
-        heard = self._command_engine.transcribe(
-            level_out(self.last_audio), LANGUAGES["english"], [*self.vocabulary.names, *HINTS]
-        )
-        return self.on_command(heard)
+        return self.on_command(self._hear_command(self.last_audio))
 
-    def _segment(self, take: _Take, audio: np.ndarray) -> None:
+    def _hear_command(self, audio: np.ndarray) -> str:
+        return self._command_engine.transcribe(
+            level_out(audio), LANGUAGES["english"], [*self.vocabulary.names, *HINTS]
+        )
+
+    def _look(self, take: _Take, samples: int) -> None:
+        """Called with each block of sound, so it only decides whether to read ahead."""
+        take.unlooked += samples
+        # A reading never waits in line: by the time it was its turn, it would be out of date.
+        if take.unlooked < ahead.LOOK_EVERY or take.asked.is_set() or self.busy_reading:
+            return
+        take.unlooked = 0
+        number, audio = take.segmenter.so_far()
+        spoken = ahead.end_of_sound(audio)
+        last = take.reading
+        if last and last.segment == number and spoken <= last.length and last.covers(number, audio):
+            return  # nothing was said since
+        paused = self.paste_sooner and len(audio) - spoken >= ahead.PAUSE * RATE
+        enough = len(audio) >= ahead.WORDS_EVERY * RATE or number
+        due = self.on_words is not None and enough and self.clock() >= take.next_words
+        if (paused or due) and has_speech(audio):
+            take.asked.set()
+            self._jobs.put(lambda: self._read_ahead(take, number, audio, spoken, paused))
+
+    @property
+    def busy_reading(self) -> bool:
+        return self._working.is_set() or not self._jobs.empty()
+
+    def _read_ahead(
+        self, take: _Take, number: int, audio: np.ndarray, spoken: int, paused: bool
+    ) -> None:
+        try:
+            if take.cancelled:
+                return
+            started = self.clock()
+            language = LANGUAGES[take.language]
+            text = self._engine_for(take.language).transcribe(
+                level_out(ahead.with_more_quiet(audio, spoken)), language, self.vocabulary.names
+            )
+            reading = ahead.Reading(number, len(audio), spoken, text)
+            if self.on_words is not None:
+                self._show_words(take, text)
+                now = self.clock()
+                rest = (now - started) / ahead.SHARE
+                take.next_words = started + max(ahead.WORDS_EVERY, rest)
+            short = number == 0 and len(audio) <= LONGEST * RATE
+            listening = self.on_command is not None and self._command_engine is not None
+            if paused and short and listening and take.language != "english":
+                reading.command = self._hear_command(audio)
+            take.reading = reading
+        except Exception:
+            logger.exception("Reading ahead failed")  # the speech is read again at the end
+        finally:
+            take.asked.clear()
+
+    def _show_words(self, take: _Take, text: str) -> None:
+        def clean(raw: str) -> str:
+            return self.vocabulary.apply(tidy(raw, LANGUAGES[take.language]))
+
+        words = clean(text).split()
+        settled, rest = ahead.agreed(take.words, words)
+        take.words = words
+        before = clean(" ".join(t for t in take.texts if t))
+        if take is self._take:  # not after the key was released
+            self.on_words(f"{before} {settled}".strip(), rest)
+
+    def _segment(self, take: _Take, audio: np.ndarray, number: int) -> None:
+        reading, take.reading = take.reading, None
+        take.words = []
         if take.cancelled or not len(audio):
             return
         take.unread.append(audio)
         take.heard = take.heard or has_speech(audio)
         if not take.heard:
+            return
+        if reading and len(take.unread) == 1 and reading.covers(number, audio):
+            take.texts.append(reading.text)
+            take.unread = []
             return
         engine = self._engine_for(take.language)
         for part in take.unread:
@@ -327,7 +422,7 @@ class Dictation:
         if take.language != "english" and self._is_command(take):
             return
         checking = self.clock() - started
-        self._segment(take, take.segmenter.finish())
+        self._segment(take, take.segmenter.finish(), take.segments)
         logger.info("Volume at the start, every 0.1 s: %s dB", opening_volume(take.audio))
         if already_speaking(self.last_audio):
             logger.info("Speech had already begun when the recording started")
@@ -340,6 +435,7 @@ class Dictation:
             return
         if self._is_command(take, text):
             return
+        ready = self.clock()
         pasted = self.deliver(text)
         took = self.clock() - take.released_at
         audio = self.last_audio
@@ -353,6 +449,7 @@ class Dictation:
             "%.1f s of %s in %.2f s with %s, %.2f s of it to check for a command, volume %.0f dB",
             seconds, take.language, took, self._engine_id, checking, volume,
         )
+        self._note_timing(take, seconds, took, ready)
         self.on_state("ready")
         if not pasted:
             self.notify("The text is on the clipboard. Paste it to insert it.")
@@ -360,6 +457,17 @@ class Dictation:
         if lower is not None:
             self.notify(f"That was too slow, so I switched to {lower.name}.")
             self.prepare(take.language)
+
+    def _note_timing(self, take: _Take, seconds: float, took: float, ready: float) -> None:
+        on = [n for n, yes in (("sooner", self.paste_sooner), ("words", self.on_words)) if yes]
+        line = (
+            f"{seconds:.1f} s of {take.language} [{' and '.join(on) or 'as usual'}]: "
+            f"{took:.2f} s = {take.closed_at - take.released_at:.2f} listening on "
+            f"+ {ready - take.closed_at:.2f} recognising "
+            f"+ {took - (ready - take.released_at):.2f} pasting"
+        )
+        self.timings.append(line)
+        logger.info("%s", line)
 
     @staticmethod
     def _why_nothing(take: _Take) -> str:

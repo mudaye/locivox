@@ -55,6 +55,10 @@ def _parser() -> argparse.ArgumentParser:
     add("toggle", toggle, "start or stop recording in the running app (Linux and macOS)")
     command = add("test", test, "test the next model up now, instead of when idle")
     command.add_argument("language", nargs="?", choices=SPOKEN)
+    command = add("try-live", try_live, "measure if a model that writes as you speak could keep up")
+    command.add_argument("language", choices=("english", "hindi"))
+    command.add_argument("--chunk", type=int, choices=(560, 1120), default=560,
+                         help="thousandths of a second heard at a time; 1120 is less work")
     command = add("install", install, "download a model")
     command.add_argument("model", choices=sorted(MODELS))
     command = add("use", use, "choose a model by hand")
@@ -258,6 +262,47 @@ def test(args) -> int:
         if better is None and ladder.next_candidate(language) == candidate:
             raise RuntimeError(f"{candidate.name} could not be downloaded")
         print("  Better. Moving up." if better else "  Too slow, or no more accurate. Not used.")
+
+
+def try_live(args) -> int:
+    from src.dictation import engines
+    from src.dictation.clips import ClipStore
+    from src.dictation.live_models import LIVE, LiveModel, measure, verdict
+    from src.dictation.text import Vocabulary
+
+    _not_while_running()  # it would slow the measurements down
+    settings, store, ladder = _parts()
+    language = resolve(args.language, settings.script)
+    clips = ClipStore(paths.clips_dir()).load(language)
+    if not clips:
+        raise ValueError(
+            f"There are no recordings of you speaking {LANGUAGES[language].name} yet. "
+            "Record six sentences first, with: python -m src.dictation setup"
+        )
+    spec, now = LIVE[args.language, args.chunk], ladder.current(language)
+    if not store.installed(spec):
+        print(f"Downloading {spec.name} ({spec.download_mb} MB), to {store.path(spec)}")
+    folder, threads = store.install(spec, _progress), ladder.hardware.threads
+    names = Vocabulary(paths.vocabulary_file(), paths.names_file()).names
+    engine = engines.create(now, store.install(now, _progress), ladder.hardware)
+
+    def today(audio):
+        start = time.perf_counter()
+        text = engine.transcribe(audio, LANGUAGES[language], names)
+        return text, [time.perf_counter() - start]
+
+    print(f"Measuring with {len(clips)} of your recordings...")
+    scores = [measure(today, clips, language)]
+    scores.append(measure(LiveModel(folder, threads, args.language, args.chunk).transcribe,
+                          clips, language))
+    for name, score in zip((now.name, spec.name), scores):
+        print(
+            f"{name}: {score.wrong:.0%} of words wrong, busy {score.work:.0%} of the time, "
+            f"slowest step {score.slowest:.2f} s"
+        )
+    print(verdict(scores[1], scores[0], args.chunk))
+    print("Dictation still uses the same model as before.")
+    return 0
 
 
 def install(args) -> int:

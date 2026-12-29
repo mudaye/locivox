@@ -241,8 +241,54 @@ Change one with `python -m src.dictation set NAME VALUE`, then restart Locivox.
 | `save_clips` | `off` | Keep the recordings you correct, to judge future upgrades |
 | `microphone_stays_on` | `off` | Listen between dictations, to catch the first word |
 | `voice_commands` | `off` | Obey instructions such as "switch to Tamil" |
+| `paste_sooner` | `off` | Experiment: read speech during pauses. See below |
+| `live_words` | `off` | Experiment: show the words while you speak. See below |
 | `microphone` | system default | Part of a name from `python -m src.dictation microphones` |
 | `models_dir` | app data | Where models are kept |
+
+## Experiments: closer to real time
+
+All of these are off until you turn them on, under *Experiments* in the tray menu. Turned off,
+Locivox works as it did before, with the same models.
+
+- **Paste sooner.** Locivox reads what you have said whenever you pause, and stops listening for
+  a late last word once you have been quiet for 0.35 seconds. If anything follows the pause, it
+  reads the speech again, so no word is left out. In steady noise it hears no pauses, and works
+  as usual.
+- **Show the words while I speak.** The model reads your speech again about once a second, or
+  less often if it is slow, and shows the words in the status window. White words are settled and
+  grey ones may change. Only the final text is typed into your document. There is no status
+  window on macOS, so this does nothing there.
+- **Copy how long the last dictations took.** This splits each wait into listening on,
+  recognising and pasting. It holds no text.
+
+Measured in real time with a simulated microphone on one server core. The keys were released
+0.05 to 0.4 seconds after the last word. English is 7 dictations and Hindi 12.
+
+| | As usual | Paste sooner | Words while speaking | Both |
+| --- | --- | --- | --- | --- |
+| English, usual wait | 0.97 s | 0.55 s | 0.92 s | 0.56 s |
+| English, longest wait | 1.10 s | 0.83 s | 1.04 s | 0.96 s |
+| Hindi, usual wait (two sets of 6) | 1.16 and 1.04 s | 0.93 and 0.68 s | 1.15 and 0.82 s | 0.93 and 0.70 s |
+| Hindi, longest wait | 1.38 s | 1.24 s | 1.61 s | 1.59 s |
+| Processor busy while speaking | 8 to 12% | 12 to 17% | 31 to 37% | 32 to 39% |
+
+The longest waits come from letting go while a reading is under way, which then has to end first.
+
+### Models built for live speech
+
+`python -m src.dictation try-live english` (or `hindi`) downloads a model of about 670 MB that
+writes as you speak, and measures it on the sentences you recorded in setup. It does not change
+which model dictation uses. `--chunk 1120` tries a version that needs less work but is slower to
+show words. Quit Locivox first.
+
+| On two server cores | Words wrong | Today's model | Work, compared with today's |
+| --- | --- | --- | --- |
+| Nemotron streaming, English, 56 sentences | 1.4% | 2.8% | about 6 times |
+| Nemotron 3.5 streaming, Hindi, 30 sentences | 13% | 12% | about 5 to 6 times |
+
+It was busy 33 to 46% of the time there. Older processors without VNNI will probably be busier.
+The English sentences are easy ones that the models may have learned from.
 
 ## Practise speaking
 

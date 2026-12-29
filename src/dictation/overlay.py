@@ -52,6 +52,10 @@ class Overlay:
     def level(self, loudness: float) -> None:
         self._messages.put({"level": round(loudness, 4)})
 
+    def words(self, settled: str, rest: str) -> None:
+        """What was heard so far, under the line of text, until the next one is shown."""
+        self._messages.put({"settled": settled, "rest": rest})
+
     def hide(self) -> None:
         self._messages.put({"hide": True})
 
@@ -74,6 +78,8 @@ class Overlay:
 
 BACK, FRONT, DIM = "#202124", "#f1f3f4", "#5f6368"
 BARS = 5
+SOFT = "#9aa0a6"  # for words that may still change
+MOST_WORDS = 30  # about three lines
 
 
 class _Window:
@@ -112,7 +118,20 @@ class _Window:
             self.meter.create_rectangle(0, 0, 0, 0, fill=FRONT, width=0) for _ in range(BARS)
         ]
         self.dot.grid(row=0, column=0, padx=(self._px(14), self._px(8)), pady=self._px(10))
-        self.label.grid(row=0, column=1, padx=(0, self._px(16)))
+        self.label.grid(row=0, column=1, padx=(0, self._px(16)), sticky="w")
+        self.root.columnconfigure(1, weight=1)
+        self.words = tk.Text(
+            self.root,
+            bg=BACK,
+            fg=FRONT,
+            font=self.label.cget("font"),
+            width=60,
+            height=1,
+            wrap="word",
+            borderwidth=0,
+            highlightthickness=0,
+        )
+        self.words.tag_configure("rest", foreground=SOFT)
         self.levels = [0.0] * BARS
         self.hiding: Optional[str] = None
         self.incoming: "queue.Queue[Optional[dict]]" = queue.Queue()
@@ -160,12 +179,16 @@ class _Window:
             self.levels = self.levels[1:] + [message["level"]]
             self._draw_levels()
             return
+        if "settled" in message:
+            self._show_words(message["settled"], message["rest"])
+            return
         if self.hiding:
             self.root.after_cancel(self.hiding)
             self.hiding = None
         if message.get("hide"):
             self._hide()
             return
+        self.words.grid_remove()
         self.dot.itemconfigure(self.circle, fill=message["colour"])
         self.label.configure(text=message["text"])
         if message["meter"]:
@@ -177,6 +200,22 @@ class _Window:
         self._place()
         if message["seconds"]:
             self.hiding = self.root.after(int(message["seconds"] * 1000), self._hide)
+
+    def _show_words(self, settled: str, rest: str) -> None:
+        new = rest.split()[-MOST_WORDS:]
+        old = settled.split()
+        kept = old[max(0, len(old) - (MOST_WORDS - len(new))) :]
+        self.words.delete("1.0", "end")
+        self.words.insert("end", " ".join(kept) + (" " if kept and new else ""))
+        self.words.insert("end", " ".join(new), "rest")
+        self.words.grid(
+            row=1, column=0, columnspan=3, padx=self._px(16), pady=(0, self._px(12)), sticky="w"
+        )
+        self.root.update_idletasks()  # the lines can only be counted once it has a width
+        lines = self.words.count("1.0", "end-1c", "displaylines")
+        lines = lines[0] if isinstance(lines, tuple) else lines
+        self.words.configure(height=min(5, (lines or 0) + 1))
+        self._place()
 
     def _draw_levels(self) -> None:
         for i, (bar, level) in enumerate(zip(self.bars, self.levels)):

@@ -117,6 +117,7 @@ class App:
         )
         self._set_fade()
         self._set_voice_commands()
+        self._set_experiments()
         self.tuner = Tuner(self.ladder, self.store, self.clips, lambda: self.dictation.busy)
         self._closing = threading.Event()
         self._controls: "queue.Queue[Callable[[], None]]" = queue.Queue()
@@ -423,6 +424,28 @@ class App:
             visible=self.settings.voice_commands,
         )
         yield item("Test the microphone...", self._test_microphone)
+        yield item(
+            "Experiments",
+            menu(
+                item(
+                    "Paste sooner, by reading during pauses",
+                    lambda: self._change(
+                        paste_sooner="off" if self.settings.paste_sooner else "on"
+                    ),
+                    checked=lambda _: self.settings.paste_sooner,
+                ),
+                item(
+                    "Show the words while I speak",
+                    lambda: self._change(live_words="off" if self.settings.live_words else "on"),
+                    checked=lambda _: self.settings.live_words,
+                ),
+                item(
+                    "Copy how long the last dictations took",
+                    self._copy_timings,
+                    enabled=bool(self.dictation.timings),
+                ),
+            ),
+        )
         yield menu.SEPARATOR
         yield item("Practise speaking: listen and repeat", menu(*map(practice, PRACTISED)))
         yield item("My names...", self._edit_names)
@@ -453,6 +476,7 @@ class App:
             self._set_fade()
             self._controls.put(lambda: self.dictation.microphone.set_stay_on(stay_on))
         self._set_voice_commands()
+        self._set_experiments()
         self._greeted = False
         self.dictation.prepare(self.language)
         self._refresh()
@@ -462,6 +486,20 @@ class App:
 
     def _set_voice_commands(self) -> None:
         self.dictation.on_command = self._obey if self.settings.voice_commands else None
+
+    def _set_experiments(self) -> None:
+        self.dictation.paste_sooner = self.settings.paste_sooner
+        self.dictation.on_words = self.overlay.words if self.settings.live_words else None
+
+    def _copy_timings(self) -> None:
+        import pyperclip
+
+        try:
+            pyperclip.copy("\n".join(self.dictation.timings))
+        except pyperclip.PyperclipException as e:
+            self._notify(f"Could not copy: {e}")
+            return
+        self._notify(f"Copied how long the last {len(self.dictation.timings)} dictations took.")
 
     def _microphone(self) -> Microphone:
         settings = self.settings
