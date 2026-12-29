@@ -278,6 +278,13 @@ def test_a_switch_right_after_other_words(world, gap, obeyed, release):  # noqa:
     assert bool(asked) == obeyed
 
 
+def test_a_pause_within_a_sentence_leaves_no_capital(world):  # noqa: F811
+    typed = phrases(world)
+    said = world.says["parakeet-small"] = "There will be"
+    slowly(world, speech(3), noise(1), speech(3), noise(1))
+    assert " ".join(typed) == f"{said} there will be"
+
+
 def test_only_words_still_to_come_are_shown(world):  # noqa: F811
     shown = []
     typed = phrases(world)

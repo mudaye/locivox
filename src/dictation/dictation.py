@@ -21,7 +21,7 @@ from src.dictation.audio import CONNECTING, RATE, Segmenter, has_speech, level_o
 from src.dictation.catalog import LANGUAGES, MODELS, ModelSpec
 from src.dictation.commands import HINTS, LONGEST, may_become_one, switch_starts
 from src.dictation.ladder import Ladder
-from src.dictation.latin import in_latin, tidy
+from src.dictation.latin import go_on, in_latin, tidy
 from src.dictation.store import ModelStore
 from src.dictation.text import Vocabulary
 
@@ -440,7 +440,10 @@ class Dictation:
 
     def _clean(self, take: _Take, texts: List[str]) -> str:
         text = tidy(" ".join(t for t in texts if t), LANGUAGES[take.language])
-        return self.vocabulary.apply(text)
+        text = self.vocabulary.apply(text)
+        if take.typed and take.typed[-1][-1] not in ".?!।":
+            return go_on(text, self.vocabulary.names)  # there was a pause within a sentence
+        return text
 
     def _look(self, take: _Take, samples: int) -> None:
         """Called with each block of sound, so it only decides whether to read ahead."""
