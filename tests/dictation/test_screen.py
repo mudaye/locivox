@@ -62,6 +62,16 @@ report()
 root.mainloop()
 """
 
+# Reads the clipboard a second after being told to paste, as a busy program may.
+SLOW_EDITOR = EDITOR.replace(
+    "root.after(300,",
+    """def paste(event):
+    root.after(1000, lambda: box.insert("end", root.clipboard_get()))
+    return "break"
+box.bind("<<Paste>>", paste)
+root.after(300,""",
+)
+
 
 class Editor:
     def __init__(self, program=EDITOR):
@@ -245,6 +255,19 @@ def colour_near(place, wanted):
     rgb = tuple(int(wanted[i : i + 2], 16) for i in (1, 3, 5))
     colours = area.getcolors(maxcolors=1 << 24)
     return any(max(abs(a - b) for a, b in zip(rgb, c)) <= 40 for _, c in colours)
+
+
+def test_a_slow_program_does_not_get_what_was_copied_before(app):
+    import pyperclip
+
+    pyperclip.copy("my password")
+    editor = Editor(SLOW_EDITOR)
+    try:
+        editor.wait_for((True, ""))
+        assert app.paster.paste("one ")
+        editor.wait_for((True, "one "))
+    finally:
+        editor.process.kill()
 
 
 def test_enter_keeps_a_waiting_mark_out_of_the_next_message(app, editor, monkeypatch):

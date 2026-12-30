@@ -429,4 +429,6 @@ correct a dictation with `save_clips` on. The last few recordings are held in me
 testing models, and are gone when Locivox closes. The log holds timings, never your words.
 The practice window keeps the text of what it heard, and the marks, in `practice-<language>.jsonl`
 beside the settings, so that *Copy marks* can use them. Delete the file to start again.
-Dictated text passes through the clipboard, and the text that was there is put back after.
+Dictated text passes through the clipboard and replaces what was there. It is not put back, as a
+slow program could then paste that instead of your words. To keep what you copy, turn on
+Windows' clipboard history, and press Win+V to choose from it.

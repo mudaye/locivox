@@ -7,9 +7,8 @@ import os
 import shutil
 import subprocess
 import sys
-import threading
 import time
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable
 
 logger = logging.getLogger("locivox.dictation.keyboard")
 
@@ -181,49 +180,33 @@ class Attention:
 
 
 class Paster:
-    """Pastes through the clipboard, then puts back the text that was there."""
+    """
+    Pastes through the clipboard, and leaves the text there. Putting back what was there before
+    is not safe: a program that is slow to paste would then get that instead, and it may be
+    something private. Nothing tells when a program has read the clipboard.
+    """
 
-    RESTORE_AFTER = 0.6
+    TRIES = 3
 
     def __init__(self, keys: str = "ctrl+v"):
         self.keys = keys
-        self._restoring: Optional[threading.Timer] = None
-        self._previous = ""  # the person's own clipboard, while a paste is under way
 
     def paste(self, text: str) -> bool:
         """Returns False if the text could only be left on the clipboard."""
         import pyperclip
 
-        restoring, self._restoring = self._restoring, None
-        if restoring is not None and restoring.is_alive():
-            restoring.cancel()  # another paste follows closely: do not mistake ours for theirs
-            previous = self._previous
-        else:
+        for _ in range(self.TRIES):
+            pyperclip.copy(text)
+            time.sleep(0.05)
             try:
-                previous = pyperclip.paste()
+                there = pyperclip.paste().replace("\r\n", "\n") == text
             except pyperclip.PyperclipException:
-                previous = ""
+                there = True  # it can be written but not read here
+            if there:
+                return self._press_keys()
+        logger.warning("Something else keeps changing the clipboard")
         pyperclip.copy(text)
-        time.sleep(0.05)
-        if not self._press_keys():
-            return False
-        if previous:
-            timer = threading.Timer(self.RESTORE_AFTER, self._restore, (text, previous))
-            timer.daemon = True
-            timer.start()
-            self._restoring, self._previous = timer, previous
-        return True
-
-    @staticmethod
-    def _restore(ours: str, previous: str) -> None:
-        import pyperclip
-
-        try:
-            # Leave the clipboard alone if something else was copied meanwhile.
-            if pyperclip.paste() == ours:
-                pyperclip.copy(previous)
-        except pyperclip.PyperclipException:
-            logger.warning("Could not restore the clipboard")
+        return False
 
     def _press_keys(self) -> bool:
         if on_wayland():
