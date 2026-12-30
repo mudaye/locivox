@@ -30,3 +30,4 @@
 वयं=one आर्डर्=order अन्य=any कोपि=copy नैव=new हलो=hello बुक्=book लण्डन्=London बैक्=back
 कापि=copy अमेरिका=America सो=so बस्=bus टि=to मोबैल्=mobile क्रिकेट्=cricket कार्ड्=card
 वीडियो=video गूगल्=Google पे=pay
+नो वहे

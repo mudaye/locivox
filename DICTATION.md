@@ -147,6 +147,11 @@ written by the Hindi model, because the two sound alike. Bodo, Dogri and Sindhi 
 Devanagari, Manipuri in Meetei Mayek, Santali in Ol Chiki and Kashmiri in Perso-Arabic script.
 Sindhi in the Arabic script is not possible with this model.
 
+After a pause, the Sanskrit model tends to invent a verse number, as printed texts have. Locivox
+drops numbers that fall in silence and keeps the ones you say. Vedic pitch marks are removed, and
+Om is always "ॐ", or "om" in Latin letters. With computer voices reciting four verses in short
+pieces, 131 of 264 pieces had an invented number before, and 4 after.
+
 The IndicConformer models write only Devanagari, so Locivox converts it, and works out which
 words were English. That adds about 0.02 seconds. On recordings of mixed Hindi and
 English, it gave 84% of the English words that the model had heard their right spelling, and

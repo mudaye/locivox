@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Filler-word removal, a personal vocabulary, and a window for fixing the last dictation
 
 ### Fixed
+- Sanskrit no longer gets invented verse numbers after a pause, or Vedic pitch marks, and Om is
+  always written "ॐ", or "om" in Latin letters, where it used to go missing
 - Installed copies of Locivox failed to start outside the source folder, because
   `config.yaml` was not part of the package
 - Installing on Python 3.12 and newer, where the old pinned packages do not exist

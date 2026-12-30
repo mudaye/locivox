@@ -270,3 +270,14 @@ def test_signs_are_never_doubled():
 
     assert mend("स्पिंंगस") == "स्पिंगस"
     assert mend("শ্রেষ্্ট") == "শ্রেষ্ট" and mend("नमस्ते") == "नमस्ते"
+
+
+def test_sanskrit_has_one_om_and_no_vedic_marks():
+    own, latin = LANGUAGES["sanskrit"], LANGUAGES["sanskrit-latin"]
+    heard = "ओम् सह॑ नो व॒क्र हरिः ओं। ओ३म्"
+    assert tidy(heard, own) == "ॐ सह नो वक्र हरिः ॐ। ॐ"
+    assert tidy(heard, latin) == "om saha no vakra harih om. om"
+    # Om is a name in Hindi, and Sindhi uses one of the marks as part of a letter.
+    assert tidy("ओम प्रकाश", LANGUAGES["hindi"]) == "ओम प्रकाश"
+    assert tidy("ॐ नमः", LANGUAGES["hindi-latin"]).startswith("om ")
+    assert tidy("ज॒", LANGUAGES["sindhi"]) == "ज॒"

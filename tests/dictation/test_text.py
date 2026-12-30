@@ -1,6 +1,7 @@
+import numpy as np
 import pytest
 
-from src.dictation.engines import hints
+from src.dictation.engines import hints, without_silent_numbers
 from src.dictation.text import Vocabulary, clean, corrections, word_errors
 
 
@@ -135,3 +136,13 @@ def test_split_tamil_and_kannada_endings_are_joined():
     assert clean("ஸ்டேஷன் க்கு போ") == "ஸ்டேஷன்க்கு போ"
     assert clean("நான் வரல") == "நான் வரல"
     assert clean("ஆஓட்டோ") == "ஆட்டோ"
+
+
+def test_numbers_written_during_silence_are_dropped():
+    speech = np.full(16000, 0.2, np.float32)
+    audio = np.concatenate([np.zeros(8000, np.float32), speech])
+    # The last digit of the invented "१२" is close to the first word.
+    heard = without_silent_numbers([" १", "२", " सर्व", " ५"], [0.0, 0.44, 0.6, 1.0], audio)
+    assert heard == "सर्व ५"
+    assert without_silent_numbers([" सर्व"], [0.6], audio, "सर्व") == "सर्व"
+    assert without_silent_numbers([" १"], [], audio, " १ सर्व") == " १ सर्व"

@@ -1001,6 +1001,7 @@ def in_latin(text: str, language: str) -> str:
     text = as_devanagari(text)
     if not re.search("[\u0900-\u097f]", text):
         return text
+    text = text.replace("ॐ", "om")
     chosen = iter(choose(_WORD.findall(text), language))
     text = _WORD.sub(lambda _: next(chosen).text, text)
     return re.sub("[०-९]", lambda digit: str(int(digit[0])), text).replace("।", ".")
@@ -1047,7 +1048,16 @@ def mend(text: str) -> str:
     return re.sub("([া-ৌ])ঁ?[া-ৌ]+(ঁ?)", r"\1\2", text)
 
 
+def plain_sanskrit(text: str) -> str:
+    """
+    The model puts the pitch marks of Vedic texts on a few words, as in "सह॑", and spells Om
+    in three ways. Nobody dictates either.
+    """
+    text = re.sub("[\u0951-\u0954]", "", text)
+    return re.sub("(?<!\\S)(?:ओ३?म्|ओम|ओं)(?=[।॥,.!?]*(?:\\s|$))", "ॐ", text)
+
+
 def tidy(text: str, language: Language) -> str:
     """What a model heard, as the person wants it written."""
-    text = mend(clean(text))
+    text = mend(clean(plain_sanskrit(text) if language.code == "sa" else text))
     return in_latin(text, language.code) if language.latin else text
