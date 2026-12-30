@@ -40,7 +40,11 @@ from src.dictation.text import clean
             "कल ऑफिस मे मीटिंग है प्लीज सबको बता दो",
             "kal office mein meeting hai please sabko bata do",
         ),
-        ("hi", "क्या तुम मुझे वो डॉक्यूमेंट भेज सकते हो", "kya tum mujhe wo document bhej sakte ho"),
+        (
+            "hi",
+            "क्या तुम मुझे वो डॉक्यूमेंट भेज सकते हो",
+            "kya tum mujhe wo document bhej sakte ho",
+        ),
         # English that the model spelled letter by letter: "have always been in the same".
         ("hi", "हवे अल्वएसे बेन इन थे समे", "have always been in the same"),
     ],
@@ -270,3 +274,29 @@ def test_signs_are_never_doubled():
 
     assert mend("स्पिंंगस") == "स्पिंगस"
     assert mend("শ্রেষ্্ট") == "শ্রেষ্ট" and mend("नमस्ते") == "नमस्ते"
+
+
+def test_sanskrit_has_one_om_and_no_vedic_marks():
+    own, latin = LANGUAGES["sanskrit"], LANGUAGES["sanskrit-latin"]
+    heard = "ओम् सह॑ नो व॒क्र हरिः ओं। ओ३म्"
+    assert tidy(heard, own) == "ॐ सह नो वक्र हरिः ॐ। ॐ"
+    assert tidy(heard, latin) == "om saha no vakra harih om. om"
+    # Om is a name in Hindi, and Sindhi uses one of the marks as part of a letter.
+    assert tidy("ओम प्रकाश", LANGUAGES["hindi"]) == "ओम प्रकाश"
+    assert tidy("ॐ नमः", LANGUAGES["hindi-latin"]).startswith("om ")
+    assert tidy("ज॒", LANGUAGES["sindhi"]) == "ज॒"
+
+
+@pytest.mark.parametrize("word", ["ಕಾನ್ಫುಗರಬಲ್", "ಕಾನ್ಫೈಗರಬಲ್", "ಕಾನ್ಸಿಗರೆಬಲ್", "ಕಾನ್ಫಿಗರೇಬಲ್"])
+def test_software_words_are_found_however_they_were_heard(word):
+    assert in_latin(f"ಇದು {word} ಹೆಂಗ್ ಮಾಡ್ಬೋದು", "kn") == "idu configurable heng maadbodu"
+
+
+def test_more_software_words():
+    assert "overwrite" in in_latin("ये ओवरराइट हो गया", "hi")
+    assert "logout" in in_latin("हे लॉगआउट करा", "mr")
+    assert "function" in in_latin("આ ફંક્શન કરો", "gu")
+    assert in_latin("ಅದು ತ್ರಿ ಮಾಡಿದೀನಿ", "kn") == "adu try maadidini"
+    assert "three" in in_latin("ಅದು ತ್ರೀ ಡೇಸ್ ಆಯ್ತು", "kn")
+    assert "overwrite" in in_latin("ರೆಕಾರ್ಡಿಂಗ್ ಓವರ್ ರೈಟ್ ಆಗಿದೆ", "kn")
+    assert "over right now" in in_latin("मीटिंग ओवर राइट नाउ", "hi")

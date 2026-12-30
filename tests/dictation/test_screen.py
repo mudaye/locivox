@@ -5,6 +5,7 @@ program, and the status pill on screen. Only the microphone and model are fake.
 
 import ctypes
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -21,6 +22,8 @@ from src.dictation.store import ModelStore
 from tests.dictation.test_audio import noise, speech
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="needs a Windows desktop")
+
+EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 
 # Stands in for the person's own program. Reports what is typed into it.
 EDITOR = """
@@ -61,6 +64,16 @@ root.after(600, lambda: user32.SetFocus(box))
 report()
 root.mainloop()
 """
+
+# Reads the clipboard a second after being told to paste, as a busy program may.
+SLOW_EDITOR = EDITOR.replace(
+    "root.after(300,",
+    """def paste(event):
+    root.after(1000, lambda: box.insert("end", root.clipboard_get()))
+    return "break"
+box.bind("<<Paste>>", paste)
+root.after(300,""",
+)
 
 
 class Editor:
@@ -247,6 +260,61 @@ def colour_near(place, wanted):
     return any(max(abs(a - b) for a, b in zip(rgb, c)) <= 40 for _, c in colours)
 
 
+def test_a_slow_program_does_not_get_what_was_copied_before(app):
+    import pyperclip
+
+    pyperclip.copy("my password")
+    editor = Editor(SLOW_EDITOR)
+    try:
+        editor.wait_for((True, ""))
+        time.sleep(1)  # Windows is still bringing it to the front
+        assert app.paster.paste("one ")
+        editor.wait_for((True, "one "))
+    finally:
+        editor.process.kill()
+
+
+MIXED = "Hello, it's 5 o'clock. कल मीटिंग है। நாளைக்கு പാർക്കലാം 😀 " * 8
+
+
+def test_typed_words_arrive_whole_and_in_order(app, standard_editor):
+    import pyperclip
+
+    pyperclip.copy("mine")
+    time.sleep(1)
+    for part in re.findall(".{1,40}", MIXED):
+        assert app.paster.type(part)
+    standard_editor.wait_for((True, MIXED))
+    assert pyperclip.paste() == "mine" and not app.hotkey.chord.down
+
+
+def test_words_can_be_typed_into_a_browser(app, tmp_path):
+    if not EDGE.exists():
+        pytest.skip("no browser")
+    page = tmp_path / "typing.html"
+    page.write_text(
+        "<title>empty</title><textarea autofocus rows=20 cols=60 "
+        "oninput='document.title = value.length + value.slice(-9)'></textarea>"
+    )
+    options = [f"--user-data-dir={tmp_path / 'edge2'}", "--no-first-run", f"--app={page.as_uri()}"]
+    process = subprocess.Popen([str(EDGE), *options])
+    user32, title = ctypes.windll.user32, ctypes.create_unicode_buffer(300)
+
+    def front():
+        user32.GetWindowTextW(ctypes.c_void_p(user32.GetForegroundWindow()), title, 300)
+        return title.value
+
+    try:
+        wait_until(lambda: front().startswith("empty"), timeout=20)
+        time.sleep(1)
+        text = "कल meeting है, " * 10 + "the end."
+        for part in re.findall(".{1,40}", text):
+            assert app.paster.type(part)
+        wait_until(lambda: front().startswith(f"{len(text)} the end."))
+    finally:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+
+
 def test_enter_keeps_a_waiting_mark_out_of_the_next_message(app, editor, monkeypatch):
     from pynput.keyboard import Controller, Key
 
@@ -335,13 +403,12 @@ def test_words_to_come_are_shown_at_the_cursor(app, standard_editor, monkeypatch
 
 def test_the_cursor_is_found_in_a_browser(tmp_path):
     """Browsers draw their own, and only tell accessibility programs where it is."""
-    edge = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
-    if not edge.exists():
+    if not EDGE.exists():
         pytest.skip("no browser")
     page = tmp_path / "page.html"
     page.write_text("<textarea autofocus rows=20 cols=60>hello</textarea>")
     options = [f"--user-data-dir={tmp_path / 'edge'}", "--no-first-run", "--window-size=700,500"]
-    process = subprocess.Popen([str(edge), *options, f"--app={page.as_uri()}"])
+    process = subprocess.Popen([str(EDGE), *options, f"--app={page.as_uri()}"])
     ctypes.windll.ole32.CoInitialize(None)
     try:
         wait_until(lambda: caret.find() is not None, timeout=20)
@@ -399,3 +466,47 @@ def test_microphone_test_is_applied(app, monkeypatch):
     wait_until(lambda: app.dictation.microphone.way == "raw")
     saved = Settings.load()
     assert (saved.microphone_way, saved.microphone_fade) == ("raw", 0.1)
+
+
+# Opens the real window and presses "Copy".
+RECORDING_WINDOW = """
+import tkinter as tk
+from src.dictation import recording_window
+
+def parts(widget):
+    yield widget
+    for child in widget.winfo_children():
+        yield from parts(child)
+
+def copy(window):
+    box = next(w for w in parts(window) if isinstance(w, tk.Text))
+    assert "meeting" in box.get("1.0", "end")
+    next(w for w in parts(window) if isinstance(w, tk.Button) and w["text"] == "Copy").invoke()
+
+mainloop = tk.Tk.mainloop
+tk.Tk.mainloop = lambda self, n=0: (self.after(300, copy, self), mainloop(self, n))
+recording_window.main()
+"""
+
+
+def test_what_was_written_for_a_recent_recording(app, editor, monkeypatch):
+    import pyperclip
+    from pynput.keyboard import Controller, Key
+
+    with Controller().pressed(Key.ctrl, Key.cmd):
+        wait_until(lambda: app.state == "recording")
+        time.sleep(0.5)
+    editor.wait_for((True, "kal meeting hai, कल "))
+    wait_until(lambda: app.state == "ready")
+    pyperclip.copy("something else")
+    run = subprocess.run
+    monkeypatch.setattr(
+        app_module.subprocess,
+        "run",
+        lambda command, **options: run([sys.executable, "-c", RECORDING_WINDOW], **options),
+    )
+    menu = {i.text: i for i in app.icon.menu.items}
+    newest = menu["Recent recordings"].submenu.items[0]
+    assert "kal meeting hai" in newest.text
+    {i.text: i for i in newest.submenu.items}["See what Locivox wrote..."](app.icon)
+    wait_until(lambda: pyperclip.paste() == "kal meeting hai, कल")

@@ -327,11 +327,13 @@ def test_command_that_only_the_indian_model_understands(world):
     assert world.pasted == []
 
 
-def test_long_speech_is_not_checked_for_commands(world):
-    world.dictation.on_command = lambda text: True
+def test_nobody_waits_for_the_english_model_after_long_speech(world):
+    heard = []
+    world.dictation.on_command = lambda text: heard.append(text)
     world.dictation.prepare("hindi")
     world.dictate(speech(9), "hindi")
-    assert world.pasted == ["hello there"]
+    assert world.pasted == ["hello there"] and heard == ["hello there"]
+    assert ("parakeet-small", 9) not in [(name, round(long)) for name, _, long in world.calls]
 
 
 def test_dictation_works_without_the_model_for_commands(world):

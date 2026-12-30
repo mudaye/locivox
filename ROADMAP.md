@@ -26,6 +26,12 @@ fast computer.
 - Entry modes: lists, a journal with times, to-dos with tick boxes, a brain dump split into
   paragraphs.
 - Practice for more languages.
+- Technical words in more languages. About 130 software words already keep their English spelling in
+  every language written in Latin letters, but they were mostly tested in Kannada. The others need
+  checking, and their gaps filling.
+- A command line pack for Windows and Linux: say what you want done, and Locivox types the matching
+  command. It could leave pressing Enter to you, since a misheard command can do harm.
+- Reading selected text aloud, offline.
 
 ### Technical words in more languages
 
