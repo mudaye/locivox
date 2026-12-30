@@ -13,7 +13,8 @@ Locivox now dictates into any app. Install it with `pip install "locivox[dictati
 `locivox-dictate setup`.
 
 ### Added
-- `locivox-dictate`: hold a key in any app, speak, and the text is pasted at the cursor
+- `locivox-dictate`: hold a key in any app, speak, and the text is pasted at the cursor. Dictated text that is pasted stays on the clipboard, so that a slow
+  program can't be given what you had copied before
 - Indian English, Hindi, Marathi, Hinglish and Minglish, each with its own set of models
 - Gujarati, Kannada and Tamil, in Latin letters or their own scripts, with English mixed in
 - Bengali, in Latin letters or its own script
