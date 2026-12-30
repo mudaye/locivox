@@ -1,0 +1,27 @@
+# Words people use when they talk about software, with how each is said in Devanagari. The
+# English word list either lacks them, knows only how they are spelled, or takes them for rare.
+# Several ways of saying a word are separated by "|". Mishearings that happened can be added too.
+configure=कन्फिगर|कॉन्फिगर|कन्फिग्यर configured=कन्फिगर्ड|कॉन्फिगर्ड configuring=कन्फिगरिंग
+configurable=कन्फिगरेबल|कॉन्फिगरेबल|कन्फिगरबल|कन्फैगरेबल|कन्सिगरेबल
+configuration=कॉन्फिगरेशन|कन्फिग्युरेशन config=कॉन्फिग
+customize=कस्टमाइज customizable=कस्टमाइजेबल optimize=ऑप्टिमाइज
+settings=सेटिंग्स setting=सेटिंग toggle=टॉगल default=डिफॉल्ट option=ऑप्शन options=ऑप्शन्स
+overwrite=ओवरराइट|ओवर्राइट overwritten=ओवररिटन|ओवर्रिटन override=ओवरराइड|ओवर्राइड
+install=इंस्टॉल uninstall=अनइंस्टॉल reinstall=रीइंस्टॉल installer=इंस्टॉलर
+update=अपडेट upgrade=अपग्रेड download=डाउनलोड upload=अपलोड backup=बैकअप|बैकप restore=रिस्टोर
+browser=ब्राउजर button=बटन|बट्टन menu=मेन्यू click=क्लिक scroll=स्क्रॉल dropdown=ड्रॉपडाउन
+checkbox=चेकबॉक्स popup=पॉपअप|पॉपप tooltip=टूलटिप hotkey=हॉटकी shortcut=शॉर्टकट
+login=लॉगिन logout=लॉगआउट|लॉगौट password=पासवर्ड username=यूजरनेम
+server=सर्वर database=डेटाबेस|डाटाबेस dataset=डेटासेट backend=बैकएंड|बैकेंड
+frontend=फ्रंटएंड|फ्रंटेंड framework=फ्रेमवर्क library=लाइब्रेरी interface=इंटरफेस
+debug=डीबग deploy=डिप्लॉय deployment=डिप्लॉयमेंट commit=कमिट merge=मर्ज branch=ब्रांच
+repository=रिपॉजिटरी refactor=रिफैक्टर function=फंक्शन|फंक्षन parameter=पैरामीटर|परामीटर
+algorithm=एल्गोरिदम|अल्गोरिदम template=टेम्पलेट|टेम्प्लेट plugin=प्लगिन|प्लगइन extension=एक्सटेंशन
+workflow=वर्कफ्लो version=वर्जन|वर्शन feature=फीचर token=टोकन prompt=प्रॉम्प्ट model=मॉडल
+crash=क्रैश|क्रेश restart=रीस्टार्ट reboot=रीबूट reset=रीसेट redo=रीडू undo=अनडू
+sync=सिंक timeout=टाइमआउट latency=लेटेंसी error=एरर|एर्रर enable=इनेबल disable=डिसेबल
+online=ऑनलाइन offline=ऑफलाइन keyboard=कीबोर्ड microphone=माइक्रोफोन laptop=लैपटॉप
+folder=फोल्डर clipboard=क्लिपबोर्ड screenshot=स्क्रीनशॉट notification=नोटिफिकेशन
+dictation=डिक्टेशन transcribe=ट्रांसक्राइब transcription=ट्रांसक्रिप्शन recording=रिकॉर्डिंग
+autocorrect=ऑटोकरेक्ट automate=ऑटोमेट automatic=ऑटोमैटिक validate=वैलिडेट validation=वैलिडेशन
+integrate=इंटीग्रेट integration=इंटीग्रेशन testing=टेस्टिंग bug=बग

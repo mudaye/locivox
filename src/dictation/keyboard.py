@@ -2,18 +2,47 @@
 
 from __future__ import annotations
 
+import ctypes
 import logging
 import os
 import shutil
 import subprocess
 import sys
-import threading
 import time
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable
 
 logger = logging.getLogger("locivox.dictation.keyboard")
 
+TYPED_CHARACTER = 0xE7  # what Windows reports for text that a program types
+_WIDE = ctypes.sizeof(ctypes.c_void_p) == 8
 UNUSED_KEY = 0xE8  # a Windows key code that no keyboard or program uses
+
+
+class _KeyInput(ctypes.Structure):
+    _fields_ = [
+        ("key", ctypes.c_uint16),
+        ("character", ctypes.c_uint16),
+        ("flags", ctypes.c_uint32),
+        ("time", ctypes.c_uint32),
+        ("extra", ctypes.c_void_p),
+    ]
+
+
+class _AnyInput(ctypes.Union):
+    # Windows wants room for its mouse events, which are larger.
+    _fields_ = [("key", _KeyInput), ("mouse", ctypes.c_uint32 * (8 if _WIDE else 6))]
+
+
+class _Input(ctypes.Structure):
+    """Windows' INPUT."""
+
+    _fields_ = [("kind", ctypes.c_uint32), ("input", _AnyInput)]
+
+
+def _typed(code: int, up: bool) -> _Input:
+    keyboard, unicode, released = 1, 4, 2
+    key = _KeyInput(character=code, flags=unicode | (released if up else 0))
+    return _Input(kind=keyboard, input=_AnyInput(key=key))
 
 
 def on_wayland() -> bool:
@@ -94,7 +123,12 @@ class Hotkey:
     def __init__(self, combination: str, mode: str, start, stop, cancel):
         from pynput import keyboard
 
-        self._listener = keyboard.Listener(on_press=self._press, on_release=self._release)
+        self._listener = keyboard.Listener(
+            on_press=self._press,
+            on_release=self._release,
+            # Words that are being typed are nobody's hotkey, and there are many of them.
+            win32_event_filter=lambda _, data: data.vkCode != TYPED_CHARACTER,
+        )
         canonical = self._listener.canonical
         self.attention = Attention()
         self._enter = keyboard.Key.enter
@@ -181,49 +215,47 @@ class Attention:
 
 
 class Paster:
-    """Pastes through the clipboard, then puts back the text that was there."""
+    """
+    Pastes through the clipboard, and leaves the text there. Putting back what was there before
+    is not safe: a program that is slow to paste would then get that instead, and it may be
+    something private. Nothing tells when a program has read the clipboard.
+    """
 
-    RESTORE_AFTER = 0.6
+    TRIES = 3
 
     def __init__(self, keys: str = "ctrl+v"):
         self.keys = keys
-        self._restoring: Optional[threading.Timer] = None
-        self._previous = ""  # the person's own clipboard, while a paste is under way
 
     def paste(self, text: str) -> bool:
         """Returns False if the text could only be left on the clipboard."""
         import pyperclip
 
-        restoring, self._restoring = self._restoring, None
-        if restoring is not None and restoring.is_alive():
-            restoring.cancel()  # another paste follows closely: do not mistake ours for theirs
-            previous = self._previous
-        else:
+        for _ in range(self.TRIES):
+            pyperclip.copy(text)
+            time.sleep(0.05)
             try:
-                previous = pyperclip.paste()
+                there = pyperclip.paste().replace("\r\n", "\n") == text
             except pyperclip.PyperclipException:
-                previous = ""
+                there = True  # it can be written but not read here
+            if there:
+                return self._press_keys()
+        logger.warning("Something else keeps changing the clipboard")
         pyperclip.copy(text)
-        time.sleep(0.05)
-        if not self._press_keys():
-            return False
-        if previous:
-            timer = threading.Timer(self.RESTORE_AFTER, self._restore, (text, previous))
-            timer.daemon = True
-            timer.start()
-            self._restoring, self._previous = timer, previous
-        return True
+        return False
 
-    @staticmethod
-    def _restore(ours: str, previous: str) -> None:
-        import pyperclip
-
-        try:
-            # Leave the clipboard alone if something else was copied meanwhile.
-            if pyperclip.paste() == ours:
-                pyperclip.copy(previous)
-        except pyperclip.PyperclipException:
-            logger.warning("Could not restore the clipboard")
+    def type(self, text: str) -> bool:
+        """
+        Types the text as key presses. A program that is slow gets every word, once and in the
+        right order. With the clipboard, it can miss a phrase and paste the next one twice.
+        """
+        if sys.platform != "win32":
+            return self.paste(text)
+        units = text.encode("utf-16-le")
+        codes = [int.from_bytes(units[i : i + 2], "little") for i in range(0, len(units), 2)]
+        events = [_typed(code, up) for code in codes for up in (False, True)]
+        array = (_Input * len(events))(*events)
+        size = ctypes.sizeof(_Input)
+        return ctypes.windll.user32.SendInput(len(events), array, size) == len(events)
 
     def _press_keys(self) -> bool:
         if on_wayland():

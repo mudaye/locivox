@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   higher speed, and Whisper through whisper.cpp, with its window fitted to the speech
 - A bar on screen that shows listening, transcribing, the result or the problem
 - Words that trail off at the end of a sentence are raised before the model hears them
+- The last 10 recordings in the tray menu, each with what was written for it, to look into a
+  mistake after the next dictation. They stay in memory, and the number can be changed
 - A one-time suggestion to keep the microphone on, if recordings keep starting mid-speech
 - A microphone test, for laptops that swallow the first word
 - Voice commands, off until you tick them in the tray menu: change the language or letters, undo
@@ -36,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Filler-word removal, a personal vocabulary, and a window for fixing the last dictation
 
 ### Fixed
+- About 130 software words, such as "configurable", "overwrite" and "logout", keep their English
+  spelling in Latin-letter languages, even when they are misheard a little
+- Sanskrit no longer gets invented verse numbers after a pause, or Vedic pitch marks, and Om is
+  always written "ॐ", or "om" in Latin letters, where it used to go missing
 - Installed copies of Locivox failed to start outside the source folder, because
   `config.yaml` was not part of the package
 - Installing on Python 3.12 and newer, where the old pinned packages do not exist

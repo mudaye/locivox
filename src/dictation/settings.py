@@ -38,6 +38,7 @@ class Settings:
     auto_upgrade: bool = True
     max_download_mb: int = 700  # larger models are offered, never fetched unasked
     save_clips: bool = False  # keep corrected dictations to judge upgrades
+    keep_recordings: int = 10  # the last few, in memory, to look into a mistake
     microphone: str = ""  # part of a device name; empty means the system default
     microphone_stays_on: bool = False  # so that words spoken with the key press are kept
     microphone_way: str = ""  # how to open it, chosen by the microphone test
@@ -47,6 +48,7 @@ class Settings:
     paste_sooner: bool = False  # experiment: read speech during pauses, before the keys are up
     live_words: bool = False  # experiment: show the words while they are spoken
     paste_phrases: bool = False  # experiment: paste while speaking. Needs mode "toggle"
+    type_phrases: bool = True  # with paste_phrases, on Windows: key presses, not the clipboard
     send_after: float = 0.0  # experiment: seconds of silence before Enter. Needs paste_phrases
     words_at_cursor: bool = False  # experiment: show only words not pasted yet, at the cursor
     models_dir: str = field(default_factory=lambda: str(data_dir() / "models"))
@@ -64,6 +66,8 @@ class Settings:
                 raise ValueError(f"{name} must be one of: {', '.join(allowed)}")
         if self.time_limit <= 0:
             raise ValueError("time_limit must be above zero")
+        if not 1 <= self.keep_recordings <= 50:
+            raise ValueError("keep_recordings must be from 1 to 50")
 
     @staticmethod
     def file() -> Path:
