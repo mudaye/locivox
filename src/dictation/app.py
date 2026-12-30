@@ -515,6 +515,7 @@ class App:
         # Not in "hold" mode: with Ctrl and Win held down, pasting would be another shortcut.
         phrases = self.settings.paste_phrases and self.settings.mode == "toggle"
         self.dictation.paste_phrase = self._paste_phrase if phrases else None
+        self.dictation.moved_on = self._moved_on
         self.dictation.only_new_words = phrases and self.settings.words_at_cursor
 
     def _show_words(self, settled: str, rest: str) -> None:
@@ -537,8 +538,15 @@ class App:
             self.hotkey.wait_until_released()
             if self.hotkey.chord.down & self.hotkey.chord.keys:
                 return False  # it is pasted with the next phrase
+            self.hotkey.attention.begin()
         self._unsure = []  # none of that was an instruction
         return self.paster.paste(text + " " if space else text)
+
+    def _moved_on(self) -> Optional[str]:
+        """What to paste between two phrases if the person did something after the first."""
+        if self.hotkey is None or not self.hotkey.attention.moved():
+            return None
+        return "" if self.hotkey.attention.entered else " "
 
     def _switch_phrases(self) -> None:
         if self.settings.paste_phrases and self.settings.mode == "toggle":

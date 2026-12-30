@@ -137,6 +137,10 @@ class Dictation:
         self.on_words: Optional[Callable[[str, str], None]] = None  # settled, and may change
         self.only_new_words = False  # give `on_words` just those that were not pasted yet
         # Pastes words while the recording goes on. Returns False if that is not possible now.
+        # None, unless the person has done something since the last phrase was pasted, such as
+        # send the message it was in. A full stop that was still waiting is then too late, and
+        # this is what goes between the two phrases instead.
+        self.moved_on: Callable[[], Optional[str]] = lambda: None
         self.paste_phrase: Optional[Callable[[str, bool], bool]] = None
         # Where the time went in recent dictations. Holds no text.
         self.timings: Deque[str] = deque(maxlen=20)
@@ -373,6 +377,11 @@ class Dictation:
             take.out += new
 
     def _put(self, take: _Take, words: List[str], space: bool = True) -> bool:
+        instead = self.moved_on() if take.lead else None
+        if instead is not None:
+            take.lead = instead
+            if not words:
+                return True
         if not self.paste_phrase(take.lead + " ".join(words), space):
             return False
         take.lead = ""
@@ -389,7 +398,7 @@ class Dictation:
         (before, language), take.held = take.held, None
         said = take.typed[-1]
         mark = said[-1]
-        if audio is not None and language == take.language:
+        if audio is not None and language == take.language and self.moved_on() is None:
             text = self._engine.transcribe(
                 level_out(ahead.across(before, audio)), LANGUAGES[language], self.vocabulary.names
             )
@@ -495,6 +504,11 @@ class Dictation:
             return
         take.unlooked = 0
         number, audio = take.segmenter.so_far()
+        if take.held is not None and not has_speech(audio):
+            # The cut was in the middle of the quiet that ended the phrase.
+            if len(audio) >= (ahead.SENTENCE - ahead.PHRASE / 2) * RATE:
+                self._jobs.put(lambda: self._end_sentence(take))
+                return
         spoken = ahead.end_of_sound(audio)
         quiet = len(audio) - spoken
         long_enough = spoken >= ahead.SHORTEST_PHRASE * RATE

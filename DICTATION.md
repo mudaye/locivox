@@ -319,7 +319,8 @@ Locivox works as it did before, with the same models.
   different one. So this option switches Locivox to pressing. Words go to the window in front at
   that moment, and are not corrected later.
   In English, a full stop waits for your next words, because you may only have stopped to think.
-  The last one is pasted when you finish.
+  After 1.5 seconds of quiet it is pasted anyway. If you press Enter or click before that, to
+  send a message for instance, it is left out, so that it cannot end up in the next message.
   With voice commands on, you can also say one in the middle, such as "switch to Marathi", with a
   short pause before it and a longer one after. Words that sound like the start of a command wait
   until that is clear.
