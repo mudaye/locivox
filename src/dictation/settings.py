@@ -47,6 +47,7 @@ class Settings:
     paste_sooner: bool = False  # experiment: read speech during pauses, before the keys are up
     live_words: bool = False  # experiment: show the words while they are spoken
     paste_phrases: bool = False  # experiment: paste while speaking. Needs mode "toggle"
+    type_phrases: bool = True  # with paste_phrases, on Windows: key presses, not the clipboard
     send_after: float = 0.0  # experiment: seconds of silence before Enter. Needs paste_phrases
     words_at_cursor: bool = False  # experiment: show only words not pasted yet, at the cursor
     models_dir: str = field(default_factory=lambda: str(data_dir() / "models"))

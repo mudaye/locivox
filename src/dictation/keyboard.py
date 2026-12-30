@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import logging
 import os
 import shutil
@@ -12,7 +13,36 @@ from typing import Callable, Iterable
 
 logger = logging.getLogger("locivox.dictation.keyboard")
 
+TYPED_CHARACTER = 0xE7  # what Windows reports for text that a program types
+_WIDE = ctypes.sizeof(ctypes.c_void_p) == 8
 UNUSED_KEY = 0xE8  # a Windows key code that no keyboard or program uses
+
+
+class _KeyInput(ctypes.Structure):
+    _fields_ = [
+        ("key", ctypes.c_uint16),
+        ("character", ctypes.c_uint16),
+        ("flags", ctypes.c_uint32),
+        ("time", ctypes.c_uint32),
+        ("extra", ctypes.c_void_p),
+    ]
+
+
+class _AnyInput(ctypes.Union):
+    # Windows wants room for its mouse events, which are larger.
+    _fields_ = [("key", _KeyInput), ("mouse", ctypes.c_uint32 * (8 if _WIDE else 6))]
+
+
+class _Input(ctypes.Structure):
+    """Windows' INPUT."""
+
+    _fields_ = [("kind", ctypes.c_uint32), ("input", _AnyInput)]
+
+
+def _typed(code: int, up: bool) -> _Input:
+    keyboard, unicode, released = 1, 4, 2
+    key = _KeyInput(character=code, flags=unicode | (released if up else 0))
+    return _Input(kind=keyboard, input=_AnyInput(key=key))
 
 
 def on_wayland() -> bool:
@@ -93,7 +123,12 @@ class Hotkey:
     def __init__(self, combination: str, mode: str, start, stop, cancel):
         from pynput import keyboard
 
-        self._listener = keyboard.Listener(on_press=self._press, on_release=self._release)
+        self._listener = keyboard.Listener(
+            on_press=self._press,
+            on_release=self._release,
+            # Words that are being typed are nobody's hotkey, and there are many of them.
+            win32_event_filter=lambda _, data: data.vkCode != TYPED_CHARACTER,
+        )
         canonical = self._listener.canonical
         self.attention = Attention()
         self._enter = keyboard.Key.enter
@@ -207,6 +242,20 @@ class Paster:
         logger.warning("Something else keeps changing the clipboard")
         pyperclip.copy(text)
         return False
+
+    def type(self, text: str) -> bool:
+        """
+        Types the text as key presses. A program that is slow gets every word, once and in the
+        right order. With the clipboard, it can miss a phrase and paste the next one twice.
+        """
+        if sys.platform != "win32":
+            return self.paste(text)
+        units = text.encode("utf-16-le")
+        codes = [int.from_bytes(units[i : i + 2], "little") for i in range(0, len(units), 2)]
+        events = [_typed(code, up) for code in codes for up in (False, True)]
+        array = (_Input * len(events))(*events)
+        size = ctypes.sizeof(_Input)
+        return ctypes.windll.user32.SendInput(len(events), array, size) == len(events)
 
     def _press_keys(self) -> bool:
         if on_wayland():

@@ -372,6 +372,27 @@ def test_a_late_mark_never_starts_the_next_message(world, quiet, moved, expected
     assert "".join(pasted) == expected
 
 
+@pytest.mark.parametrize("scrap", [".", "?", "..."])
+@pytest.mark.parametrize("quiet", [1, 2.5])
+def test_a_scrap_of_sound_adds_no_second_mark(world, scrap, quiet):  # noqa: F811
+    pasted, model, dictation = [], Says(), world.dictation
+    dictation.create = lambda *a: model
+    dictation.paste_phrase = lambda text, space: pasted.append(text + " " * space) or True
+    dictation.deliver = lambda text: pasted.append(text) or True
+    dictation.prepare("english")
+    dictation.wait()
+    dictation.start("english")
+    for text, sound in (("Did it go?", speech(3)), (scrap, speech(0.6))):
+        model.text = text
+        both = np.concatenate([sound, noise(quiet)])
+        for i in range(0, len(both), 800):
+            world.microphone.say(both[i : i + 800])
+            dictation.wait()
+    dictation.stop()
+    dictation.wait()
+    assert "".join(pasted).strip() == "Did it go?" and dictation.last.text == "Did it go?"
+
+
 class Counts:
     """Hears a word in each half second of `speech`, and nothing in other sounds."""
 
