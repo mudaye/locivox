@@ -279,6 +279,32 @@ def test_enter_keeps_a_waiting_mark_out_of_the_next_message(app, editor, monkeyp
     wait_until(lambda: app.state == "ready")
 
 
+def test_enter_is_pressed_after_a_silence(app, editor, monkeypatch):
+    monkeypatch.setattr(Engine, "transcribe", lambda *a: "It works.")
+
+    def talk(on_audio):
+        def run():
+            sound = np.concatenate([speech(3), noise(5)])
+            for i in range(0, len(sound), 800):
+                on_audio(sound[i : i + 800])
+                time.sleep(0.05)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    monkeypatch.setattr(app.dictation.microphone, "start", talk)
+    app._send_after(2)
+    wait_until(lambda: app.state == "ready" and app.dictation.send_after == 2)
+    app.dictation.start(app.language)
+    editor.wait_for((True, "It works. \n"))
+    time.sleep(2.5)
+    app.dictation.stop()
+    wait_until(lambda: app.state == "ready")
+    time.sleep(0.5)
+    while not editor.lines.empty():
+        editor.lines.get()
+    editor.wait_for((True, "It works. \n"))  # only once
+
+
 def test_words_to_come_are_shown_at_the_cursor(app, standard_editor, monkeypatch):
     editor = standard_editor
 

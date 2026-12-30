@@ -373,6 +373,70 @@ def test_a_late_mark_never_starts_the_next_message(world, quiet, moved, expected
     assert "".join(pasted) == expected
 
 
+class Counts:
+    """Hears a word in each half second of `speech`, and nothing in other sounds."""
+
+    def transcribe(self, audio, language, names=()):
+        parts = audio[: len(audio) // 8000 * 8000].reshape(-1, 8000)
+        spectrum = np.abs(np.fft.rfft(parts)) ** 2
+        tone = spectrum[:, 100:121].sum(1) / (spectrum.sum(1) + 1e-9)  # 200 to 240 Hz
+        words = [f"w{i}" for i in range(int((tone > 0.5).sum()))]
+        return " ".join(words) + "." * bool(words)
+
+
+@pytest.fixture
+def sending(world):  # noqa: F811
+    """What reaches the other program, with ⏎ for each Enter, while someone is speaking."""
+    got, dictation = [], world.dictation
+    dictation.create = lambda *a: Counts()
+    dictation.paste_phrase = lambda text, space: got.append(text + " " * space) or True
+    dictation.press_enter = lambda: got.append("⏎") or True
+    dictation.send_after = 3.0
+    dictation.prepare("english")
+    dictation.wait()
+    samples = [0]
+    dictation.clock = lambda: samples[0] / RATE
+    dictation.start("english")
+
+    def say(*sounds):
+        for sound in sounds:
+            for i in range(0, len(sound), 800):
+                world.microphone.say(sound[i : i + 800])
+                samples[0] += 800
+                dictation.wait()
+        return "".join(got)
+
+    yield say
+    dictation.cancel()
+
+
+def test_enter_comes_once_after_a_silence(sending):
+    first = sending(speech(3), noise(2.6))
+    assert first.startswith("w0 w1 w2 w3") and first.endswith(". ")
+    assert sending(noise(0.8)) == first + "⏎"
+    assert sending(noise(10)) == first + "⏎"
+    second = sending(speech(1.6), noise(3.5))[len(first) + 1 :]
+    assert second.startswith("w0 w1") and second.endswith(". ⏎") and second.count("⏎") == 1
+
+
+def test_no_enter_without_new_words_or_after_the_persons_own(sending, world):  # noqa: F811
+    assert sending(noise(6)) == ""
+    sending(speech(3), noise(2))
+    world.dictation.moved_on = lambda: ""
+    assert "⏎" not in sending(noise(4))
+
+
+def test_a_pause_shorter_than_that_does_not_send(sending):
+    assert "⏎" not in sending(speech(3), noise(2.5), speech(3), noise(2.5))
+
+
+def test_enter_comes_in_noise_too(sending):
+    """A drill in the street: the sound goes on, but nothing new is said."""
+    drill = noise(10, 0.08) * (np.arange(10 * RATE) % 6400 < 4000)
+    text = sending(speech(3), drill)
+    assert text.count("⏎") == 1 and text.endswith("⏎")
+
+
 def test_enter_after_a_phrase_is_noticed():
     attention = Attention()
     attention.begin()
