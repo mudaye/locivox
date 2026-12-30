@@ -282,8 +282,7 @@ for audio_file in tqdm(audio_files, desc="Processing"):
 
 ## Next Steps
 
-- Read the [API Documentation](../docs/api/modules.rst)
-- Check [Usage Guide](../docs/usage.rst) for more options
+- Read [TRANSCRIPTION.md](../TRANSCRIPTION.md) for every tool and option
 - See [Contributing Guide](../CONTRIBUTING.md) to add examples
 
 ## Contributing Examples

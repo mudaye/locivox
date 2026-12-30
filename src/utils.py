@@ -125,7 +125,7 @@ def print_banner():
     """Print Locivox banner"""
     banner = f"""
 {Fore.CYAN}╔══════════════════════════════════════╗
-║         LOCIVOX v0.1.0               ║
+║         LOCIVOX                      ║
 ║   Local Voice Transcription System   ║
 ╚══════════════════════════════════════╝{Style.RESET_ALL}
 """

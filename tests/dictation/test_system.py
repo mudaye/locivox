@@ -100,7 +100,11 @@ def server(monkeypatch):
             self.send_header("Content-Length", str(len(BODY)))
             self.end_headers()
 
-        do_HEAD = _headers
+        def do_HEAD(self):
+            options["asked"] = options.get("asked", 0) + 1
+            self._headers()
+            if options["asked"] == options.get("busy_until"):
+                options["status"] = 200
 
         def do_GET(self):
             self._headers()
@@ -114,6 +118,7 @@ def server(monkeypatch):
     monkeypatch.setenv("no_proxy", "127.0.0.1")
     url = f"http://127.0.0.1:{httpd.server_port}/model.bin"
     options["spec"] = ModelSpec("m", "Model", "whisper-cpp", 1, 1, (("model.bin", url),))
+    monkeypatch.setattr(store_module, "RETRY_AFTER", (0, 0))
     yield options
     httpd.shutdown()
 
@@ -124,6 +129,20 @@ def test_download(server, tmp_path):
     folder = store.install(server["spec"])
     assert (folder / "model.bin").read_bytes() == BODY
     assert store.installed(server["spec"])
+
+
+def test_busy_server_is_asked_again(server, tmp_path):
+    server.update(status=429, busy_until=2)
+    folder = ModelStore(tmp_path).install(server["spec"])
+    assert (folder / "model.bin").read_bytes() == BODY
+    assert server["asked"] == 3
+
+
+def test_missing_file_is_asked_for_once(server, tmp_path):
+    server.update(status=404)
+    with pytest.raises(ModelUnavailable):
+        ModelStore(tmp_path).install(server["spec"])
+    assert server["asked"] == 1
 
 
 @pytest.mark.parametrize("change", [{"sha": "0" * 64}, {"status": 404}])

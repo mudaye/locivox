@@ -96,7 +96,13 @@ them, and how each was tested.
 double-click `start-dictation.bat`. The first start sets everything up. Then hold **Ctrl + Win** in
 any app and speak.
 
-**macOS and Linux:**
+**macOS and Linux.** On Ubuntu or Debian, first install what Python leaves out:
+
+```bash
+sudo apt install python3-venv python3-dev gcc python3-tk libportaudio2 xclip
+```
+
+Then, on both:
 
 ```bash
 git clone https://github.com/mudaye/locivox.git
@@ -196,7 +202,8 @@ with [TRANSCRIPTION.md](TRANSCRIPTION.md). They use heavier models than dictatio
 
 The code is under the [MIT licence](LICENSE). The word lists in `src/dictation/latin_data` come from
 public datasets and keep
-[their own licences](src/dictation/latin_data/README.md), some of them CC BY-SA. Each speech model
-has its own licence too.
+[their own licences](src/dictation/latin_data/README.md), some of them CC BY-SA. The practice
+phrases come from Tatoeba, under [CC BY](src/dictation/practice_data/README.md). Each speech model
+and voice has its own licence too.
 
 *Locivox: Latin* loci, *of a place, and* vox, *voice. A voice that stays where it is.*

@@ -5,10 +5,10 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "locivox"
 version = "0.4.1"
-description = "Local Voice Transcription System - Privacy-first, model-agnostic speech-to-text"
+description = "Offline dictation into any app, for Indian English and 22 Indian languages, on a laptop without a graphics card"
 readme = "README.md"
 requires-python = ">=3.9"
-license = {text = "MIT"}
+license = {text = "MIT for the code. The word lists and phrases in src/dictation keep their own licences, named in the README beside them"}
 authors = [
     {name = "Locivox Contributors"}
 ]
@@ -16,7 +16,11 @@ maintainers = [
     {name = "Locivox Contributors"}
 ]
 keywords = [
+    "dictation",
     "speech-to-text",
+    "hindi",
+    "hinglish",
+    "indian-languages",
     "transcription",
     "whisper",
     "stt",
@@ -36,15 +40,17 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Multimedia :: Sound/Audio :: Speech",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 
 dependencies = [
     "faster-whisper>=1.0.0",
-    "openai-whisper>=20231117",
+    "openai-whisper>=20250625",
     "sounddevice>=0.4.6",
-    "numpy>=1.24.0,<2.0.0",
+    "numpy>=1.24.0",
+    "numba>=0.60",  # used by librosa and openai-whisper. Older ones do not install on new Pythons
     "soundfile>=0.12.1",
     "librosa>=0.10.0",
     "silero-vad>=4.0.0",

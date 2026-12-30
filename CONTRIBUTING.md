@@ -16,8 +16,8 @@ First off, thank you for considering contributing to Locivox! 🎉
 - Complete error message and stack trace
 - Steps to reproduce
 - Expected vs actual behavior
-- Relevant config from `config.yaml`
-- Log file contents from `logs/locivox.log`
+- For dictation: the output of `python -m src.dictation status`, and the end of `dictation.log`
+- For the transcription tools: relevant config from `config.yaml`, and `logs/locivox.log`
 
 ### Suggesting Features
 
@@ -52,7 +52,7 @@ We love feature ideas! Please:
 
 ```bash
 # Clone your fork
-git clone https://github.com/mudaye/locivox.git
+git clone https://github.com/YOUR-NAME/locivox.git
 cd locivox
 
 # Create virtual environment
@@ -65,7 +65,7 @@ pip install -r requirements.txt
 pip install -r requirements-dictation.txt
 pip install -r requirements-dev.txt
 
-# Run the tests. They use stand-ins, so no speech models are downloaded
+# Run the tests. The dictation ones use stand-ins. tests/test_cli.py downloads Whisper base
 pytest
 pytest tests/dictation            # one part
 ```
@@ -133,20 +133,17 @@ cores. If it is too slow there, it can still be offered, but never as the first 
 
 ## 💬 Communication
 
-- Use GitHub Issues for bug reports and feature requests
-- Use GitHub Discussions for questions and general discussion
+- Use GitHub Issues for bug reports, feature requests and questions
+- Report security problems privately, as [SECURITY.md](SECURITY.md) says
 - Be respectful and constructive
 - Follow the [Code of Conduct](CODE_OF_CONDUCT.md)
 
 ## 🏆 Recognition
 
-Contributors will be:
-- Listed in the README credits section
-- Mentioned in release notes
-- Given credit in commit messages
+Your commits stay under your name, and release notes mention what you contributed.
 
 ## ❓ Questions?
 
-Not sure where to start? Open an issue with the `question` label or check existing discussions.
+Not sure where to start? Open an issue with the `question` label.
 
 Thank you for contributing to Locivox! 🎤✨
