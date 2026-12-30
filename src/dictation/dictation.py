@@ -80,6 +80,10 @@ class _Take:
         # then what to paste in front of those words.
         self.held: Optional[Tuple[np.ndarray, str]] = None
         self.lead = ""
+        # For pressing Enter after a silence.
+        self.unsent = False  # something was pasted since the last Enter
+        self.sent = 0  # how many of `typed` were in earlier messages
+        self.read_at = self.changed_at = 0.0  # the last reading, and the last with new words
         # For the experiments, which read speech before it is finished.
         self.segments = 0  # already handed over
         self.reading: Optional[ahead.Reading] = None
@@ -141,6 +145,8 @@ class Dictation:
         # send the message it was in. A full stop that was still waiting is then too late, and
         # this is what goes between the two phrases instead.
         self.moved_on: Callable[[], Optional[str]] = lambda: None
+        self.press_enter: Callable[[], bool] = lambda: False
+        self.send_after = 0.0  # seconds of silence, or 0 to leave Enter to the person
         self.paste_phrase: Optional[Callable[[str, bool], bool]] = None
         # Where the time went in recent dictations. Holds no text.
         self.timings: Deque[str] = deque(maxlen=20)
@@ -385,6 +391,7 @@ class Dictation:
         if not self.paste_phrase(take.lead + " ".join(words), space):
             return False
         take.lead = ""
+        take.unsent = take.unsent or bool(words)
         return True
 
     def _decide(self, take: _Take, audio: Optional[np.ndarray] = None) -> None:
@@ -492,7 +499,7 @@ class Dictation:
     def _clean(self, take: _Take, texts: List[str]) -> str:
         text = tidy(" ".join(t for t in texts if t), LANGUAGES[take.language])
         text = self.vocabulary.apply(text)
-        if take.typed and take.typed[-1][-1] not in ".?!।":
+        if len(take.typed) > take.sent and take.typed[-1][-1] not in ".?!।":
             return go_on(text, self.vocabulary.names)  # there was a pause within a sentence
         return text
 
@@ -504,6 +511,15 @@ class Dictation:
             return
         take.unlooked = 0
         number, audio = take.segmenter.so_far()
+        if self.send_after and self.paste_phrase is not None:
+            silent, noisy = self._silent(take, audio)
+            if silent or noisy:
+                # Whatever was said but is not pasted yet goes first.
+                phrase = take.segmenter.cut(number, len(audio)) if take.words else None
+                if phrase is not None:
+                    self._hand_over(take, phrase)
+                self._jobs.put(lambda: self._send(take, noisy))
+                return
         if take.held is not None and not has_speech(audio):
             # The cut was in the middle of the quiet that ended the phrase.
             if len(audio) >= (ahead.SENTENCE - ahead.PHRASE / 2) * RATE:
@@ -529,6 +545,32 @@ class Dictation:
             take.asked.set()
             self._jobs.put(lambda: self._read_ahead(take, number, audio, spoken, paused))
 
+    def _silent(self, take: _Take, audio: np.ndarray) -> Tuple[bool, bool]:
+        """
+        Whether the person has said nothing for `send_after` seconds, going by the sound, and
+        whether by the words. In noise the sound never stops, but no words are added.
+        """
+        if not take.unsent and not take.words:
+            return False, False
+        if has_speech(audio):
+            quiet = ahead.quiet_for(audio)
+        else:  # the cut was in the middle of the quiet that ended the phrase
+            quiet = len(audio) / RATE + ahead.PHRASE / 2
+        by_words = take.read_at - take.changed_at >= self.send_after
+        return quiet >= self.send_after, by_words
+
+    def _send(self, take: _Take, noisy: bool) -> None:
+        if take is not self._take or not take.unsent:
+            return
+        if self.moved_on() is not None:  # sent by hand, or busy with something else
+            take.unsent = False
+            return
+        if not noisy and has_speech(take.segmenter.so_far()[1]):
+            return  # speaking again
+        self._end_sentence(take)
+        if self.press_enter():
+            take.unsent, take.sent = False, len(take.typed)
+
     @property
     def busy_reading(self) -> bool:
         return self._working.is_set() or not self._jobs.empty()
@@ -540,6 +582,7 @@ class Dictation:
             if take.cancelled:
                 return
             started = self.clock()
+            take.read_at = started
             language = LANGUAGES[take.language]
             text = self._engine_for(take.language).transcribe(
                 level_out(ahead.with_more_quiet(audio, spoken)), language, self.vocabulary.names
@@ -566,6 +609,8 @@ class Dictation:
 
     def _use_words(self, take: _Take, text: str) -> None:
         words = self._clean(take, [text]).split()
+        if words and ahead.after(take.words, words) + ahead.after(words, take.words):
+            take.changed_at = take.read_at
         settled, rest = ahead.agreed(take.words, words)
         safe, take.words = ahead.safe(take.words, words), words
         before = " ".join([*take.typed, self._clean(take, take.texts[take.typed_from :])])

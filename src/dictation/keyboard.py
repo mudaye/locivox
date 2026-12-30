@@ -243,6 +243,17 @@ class Paster:
             keyboard.tap(key)
         return True
 
+    def enter(self) -> bool:
+        time.sleep(0.15)  # some programs take a moment to paste
+        if on_wayland():
+            if not shutil.which("wtype"):
+                return False
+            return subprocess.run(["wtype", "-k", "Return"], check=False).returncode == 0
+        from pynput.keyboard import Controller, Key
+
+        Controller().tap(Key.enter)
+        return True
+
     def _press_wayland(self) -> bool:
         if not shutil.which("wtype"):
             return False
