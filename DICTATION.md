@@ -60,6 +60,10 @@ Locivox starts and in the tray menu.
   hear you. *Keep the microphone on* also catches words spoken together with the key press.
 - If other words go missing, choose *Save and play the last recording* in the tray menu. If you can
   hear the word, the model missed it. If you cannot, the microphone did.
+- Noticed a mistake a few dictations later? *Recent recordings* in the tray menu has the last 10,
+  with what Locivox wrote for each. Choose there how many to keep, from only the last one to 20.
+  They are held in memory until Locivox closes, and saved only if you choose *Save and play*. If
+  they add up to more than 30 minutes, the oldest go first, which keeps them under about 60 MB.
 - To avoid holding the keys, right-click the tray icon and choose to press once to start and
   again to stop.
 - Press Esc to cancel. While holding, any other key cancels too.
@@ -303,6 +307,7 @@ Change one with `python -m src.dictation set NAME VALUE`, then restart Locivox.
 | `auto_upgrade` | `on` | Test better models when idle |
 | `max_download_mb` | `700` | Largest model to download unasked |
 | `save_clips` | `off` | Keep the recordings you correct, to judge future upgrades |
+| `keep_recordings` | `10` | Recent recordings to hold in memory, from 1 to 50 |
 | `microphone_stays_on` | `off` | Listen between dictations, to catch the first word |
 | `voice_commands` | `off` | Obey instructions such as "switch to Tamil" |
 | `paste_sooner` | `off` | Experiment: read speech during pauses. See below |
