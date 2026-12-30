@@ -19,7 +19,10 @@ PARAKEET_SMALL = (  # pinned, because this copy of NVIDIA's model is an individu
     "66a4fa70643dc7ce25c9b38b2f87e1b35ddad33d"
 )
 PARAKEET = f"{HF}/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/main"
-INDIC = f"{HF}/NiranjanYadavIN/indicconformer-sherpa-onnx/resolve/main"
+INDIC = (  # pinned, for the same reason: an individual's copy of AI4Bharat's models
+    f"{HF}/NiranjanYadavIN/indicconformer-sherpa-onnx/resolve/"
+    "dc0fe4b4f11c4970a76b2935a4191d7da3d128cc"
+)
 FLEX_REPO = "omkar9896/indic-transcribe-openvino-int8"
 FLEX_PAGE = f"{HF}/{FLEX_REPO}"
 
