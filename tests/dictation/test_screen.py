@@ -247,6 +247,38 @@ def colour_near(place, wanted):
     return any(max(abs(a - b) for a, b in zip(rgb, c)) <= 40 for _, c in colours)
 
 
+def test_enter_keeps_a_waiting_mark_out_of_the_next_message(app, editor, monkeypatch):
+    from pynput.keyboard import Controller, Key
+
+    monkeypatch.setattr(Engine, "transcribe", lambda *a: "It works.")
+    sent = threading.Event()
+
+    def talk(on_audio):
+        def say(sound):
+            for i in range(0, len(sound), 800):
+                on_audio(sound[i : i + 800])
+                time.sleep(0.05)
+
+        def run():
+            say(np.concatenate([speech(3), noise(0.9)]))
+            sent.wait(10)
+            say(np.concatenate([speech(3), noise(2)]))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    monkeypatch.setattr(app.dictation.microphone, "start", talk)
+    app._change(paste_phrases="on", mode="toggle")
+    wait_until(lambda: app.state == "ready" and app.dictation.paste_phrase is not None)
+    app.dictation.start(app.language)
+    editor.wait_for((True, "It works"))
+    Controller().tap(Key.enter)
+    editor.wait_for((True, "It works\n"))
+    sent.set()
+    editor.wait_for((True, "It works\nIt works. "))
+    app.dictation.stop()
+    wait_until(lambda: app.state == "ready")
+
+
 def test_words_to_come_are_shown_at_the_cursor(app, standard_editor, monkeypatch):
     editor = standard_editor
 

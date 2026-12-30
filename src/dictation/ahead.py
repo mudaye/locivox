@@ -17,6 +17,7 @@ SETTLED = 0.35  # seconds of quiet after which no late last word is expected
 GAP = 0.2  # seconds of quiet that set an instruction apart from the words before it
 JOINT = int(0.9 * RATE)  # the most samples of quiet between two phrases that are read together
 LONGEST_BEFORE = 8.0  # seconds of the first of them
+SENTENCE = 1.5  # seconds of quiet after which a full stop does not wait any longer
 ENOUGH_AFTER = 1.2  # seconds of the second that show whether a sentence goes on
 PHRASE = 0.6  # seconds of quiet that end a phrase, which can then be pasted
 SHORTEST_PHRASE = 2.0  # seconds; anything less waits for more, as models need some context

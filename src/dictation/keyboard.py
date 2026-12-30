@@ -96,6 +96,8 @@ class Hotkey:
 
         self._listener = keyboard.Listener(on_press=self._press, on_release=self._release)
         canonical = self._listener.canonical
+        self.attention = Attention()
+        self._enter = keyboard.Key.enter
         self.chord = Chord(
             keyboard.HotKey.parse(combination),
             mode,
@@ -108,6 +110,8 @@ class Hotkey:
     def _press(self, key) -> None:
         if getattr(key, "vk", None) == UNUSED_KEY:
             return
+        if key == self._enter:
+            self.attention.entered = True
         self.chord.press(self._listener.canonical(key))
 
     def _release(self, key) -> None:
@@ -137,6 +141,43 @@ class Hotkey:
         end = time.monotonic() + timeout
         while self.chord.down & self.chord.keys and time.monotonic() < end:
             time.sleep(0.01)
+
+
+class Attention:
+    """Notices when the person sends or clicks something, or goes to another window."""
+
+    CLICK = 1  # Windows' number for the left button
+
+    def __init__(self) -> None:
+        self.entered = False  # Enter was pressed
+        self._elsewhere = False
+        self._window = 0
+
+    def begin(self) -> None:
+        self.entered = self._elsewhere = False
+        self._window = self._window_in_front()
+        self._clicked()  # forget earlier ones
+
+    def moved(self) -> bool:
+        if self._clicked() or self._window != self._window_in_front():
+            self._elsewhere = True
+        return self.entered or self._elsewhere
+
+    @staticmethod
+    def _window_in_front() -> int:
+        if sys.platform != "win32":
+            return 0
+        import ctypes
+
+        return ctypes.windll.user32.GetForegroundWindow()
+
+    def _clicked(self) -> bool:
+        """Since the last time this was asked. Watching every click would slow the mouse."""
+        if sys.platform != "win32":
+            return False
+        import ctypes
+
+        return bool(ctypes.windll.user32.GetAsyncKeyState(self.CLICK) & 0x8001)
 
 
 class Paster:

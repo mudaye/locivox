@@ -13,7 +13,7 @@ from src.dictation.caret import Watcher, sensible
 from src.dictation.catalog import MODELS
 from src.dictation.clips import Clip
 from src.dictation.commands import may_become_one, switch_starts
-from src.dictation.keyboard import Paster
+from src.dictation.keyboard import Attention, Paster
 from src.dictation.live_models import LIVE, Score, measure, verdict
 from src.dictation.overlay import beside
 from src.dictation.settings import Settings
@@ -326,6 +326,61 @@ def test_a_full_stop_waits_for_the_next_words(world, together, expected, release
     dictation.stop()
     dictation.wait()
     assert "".join(pasted) == expected + " " and dictation.last.text == expected
+
+
+class Says:
+    """An English model that hears a full stop wherever a phrase ends."""
+
+    def __init__(self):
+        self.text = ""
+
+    def transcribe(self, audio, language, names=()):
+        loud = np.flatnonzero(np.abs(audio) > 0.05)
+        return "We went, there it was." if (np.diff(loud) > RATE // 2).any() else self.text
+
+
+@pytest.mark.parametrize(
+    "quiet, moved, expected",
+    [
+        (1, None, "We went, there it was"),
+        (1, "", "We wentThere it was"),  # into two messages
+        (1, " ", "We went There it was"),
+        (2.5, None, "We went. There it was"),  # that was no pause to think
+        (2.5, "", "We went. There it was"),  # sent with its full stop
+    ],
+)
+def test_a_late_mark_never_starts_the_next_message(world, quiet, moved, expected):  # noqa: F811
+    pasted, model, dictation = [], Says(), world.dictation
+    dictation.create = lambda *a: model
+    dictation.paste_phrase = lambda text, space: pasted.append(text + " " * space) or True
+    dictation.prepare("english")
+    dictation.wait()
+    dictation.start("english")
+
+    def say(sound):
+        for i in range(0, len(sound), 800):
+            world.microphone.say(sound[i : i + 800])
+            dictation.wait()
+
+    model.text = "We went."
+    say(np.concatenate([speech(3), noise(quiet)]))
+    assert "".join(pasted) == ("We went. " if quiet > 2 else "We went")
+    dictation.moved_on = lambda: moved
+    model.text = "There it was."
+    say(np.concatenate([speech(2.3), noise(1)]))
+    dictation.moved_on = lambda: None
+    dictation.cancel()
+    assert "".join(pasted) == expected
+
+
+def test_enter_after_a_phrase_is_noticed():
+    attention = Attention()
+    attention.begin()
+    assert not attention.moved()
+    attention.entered = True
+    assert attention.moved()
+    attention.begin()
+    assert not attention.moved()
 
 
 def test_marks_are_found_by_the_words_before_them():
