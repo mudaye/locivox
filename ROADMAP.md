@@ -36,15 +36,14 @@ fast computer.
 ### Technical words in more languages
 
 Say "configurable" in the middle of a Kannada sentence, and the speech model writes it by sound. A
-list of about 130 software words that turns such words back into English is being tried in
-[pull request 22](https://github.com/mudaye/locivox/pull/22). It is meant for every language written
-in Latin letters, but was mostly tested in Kannada.
+list of about 130 software words turns such words back into English. It is meant for every language
+written in Latin letters, but was mostly tested in Kannada.
 
 - **What is needed:** people who speak the other languages, to say these words in ordinary sentences
   and report what Locivox wrote. Then the missing spellings, and words from other fields such as
   medicine, law or accounts.
-- **Where:** `software.txt` in that pull request, a plain text file with each word and how it is said
-  in Devanagari. No programming needed. `src/dictation/latin.py` does the matching.
+- **Where:** [`software.txt`](src/dictation/latin_data/software.txt), a plain text file with each word
+  and how it is said in Devanagari. No programming needed. `src/dictation/latin.py` does the matching.
 
 ### A command line pack for Windows and Linux
 
