@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Installed copies of Locivox failed to start outside the source folder, because
   `config.yaml` was not part of the package
+- Installing on Python 3.12 and newer, where the old pinned packages do not exist
+- Model downloads try again when the server is busy or the connection drops
 - Punctuation cleanup turned "hi there" into "hI there" and "10,000" into "10, 000"
 
 ## [0.4.1] - 2026-02-17
@@ -126,5 +128,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - colorama 0.4.6
 - tqdm 4.66.1
 
-[Unreleased]: https://github.com/yourusername/locivox/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/yourusername/locivox/releases/tag/v0.1.0
+[Unreleased]: https://github.com/mudaye/locivox/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/mudaye/locivox/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/mudaye/locivox/releases/tag/v0.4.0

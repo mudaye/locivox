@@ -10,7 +10,7 @@ You need Python 3.9 or newer and [FFmpeg](https://ffmpeg.org/):
 
 ```bash
 brew install ffmpeg          # macOS
-sudo apt install ffmpeg      # Ubuntu and Debian
+sudo apt install ffmpeg libportaudio2   # Ubuntu and Debian
 choco install ffmpeg         # Windows
 ```
 

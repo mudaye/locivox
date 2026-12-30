@@ -11,6 +11,7 @@ import tempfile
 import urllib.error
 import urllib.request
 import zipfile
+from importlib import metadata
 from pathlib import Path
 
 logger = logging.getLogger("locivox.dictation.version")
@@ -20,13 +21,18 @@ ROOT = Path(__file__).resolve().parents[2]
 STAMP = "$Format:%cs %h$"
 
 REPOSITORY = "https://github.com/mudaye/locivox"
-# Dictation is not on the main branch yet. Once it is, that is where updates come from.
+# Updates come from main. The other is used only while main has no dictation in it.
 BRANCHES = ("main", "claude/project-thread-ofdxs0")
 
 
 def version() -> str:
     if not STAMP.startswith("$"):
         return STAMP
+    if not (ROOT / ".git").exists():  # installed with pip
+        try:
+            return metadata.version("locivox")
+        except metadata.PackageNotFoundError:
+            return "unknown"
     try:
         command = ["git", "-C", str(ROOT), "log", "-1", "--format=%cs %h"]
         found = subprocess.run(command, capture_output=True, text=True, timeout=5).stdout.strip()

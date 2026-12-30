@@ -11,7 +11,8 @@ You need [Python](https://www.python.org/downloads/) 3.9 or newer.
 and runs the setup. After that it just starts Locivox.
 If it cannot find Python, it offers to install it.
 
-**Anywhere else**, or to do it by hand, in the Locivox folder:
+**Anywhere else**, or to do it by hand, in the Locivox folder. On Ubuntu or Debian, first run
+`sudo apt install python3-venv python3-dev gcc python3-tk libportaudio2 xclip`:
 
 ```bash
 python -m venv venv

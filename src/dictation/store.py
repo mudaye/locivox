@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import shutil
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -17,6 +18,7 @@ from src.dictation.catalog import FLEX_PAGE, FLEX_REPO, MODELS, ModelSpec
 logger = logging.getLogger("locivox.dictation.store")
 
 Progress = Callable[[int, int], None]
+RETRY_AFTER = (2, 5, 15)  # seconds. Hugging Face sometimes answers "too many requests"
 
 
 class ModelUnavailable(RuntimeError):
@@ -91,9 +93,22 @@ class ModelStore:
 
 
 def _fetch(url: str, target: Path, progress: Optional[Progress]) -> None:
-    """Download to a temporary name, check it, then move it into place."""
+    """Download a file, trying again if the server is busy or the connection drops."""
     if target.exists():
         return
+    for wait in RETRY_AFTER:
+        try:
+            return _fetch_once(url, target, progress)
+        except (OSError, ValueError) as e:
+            if isinstance(e, urllib.error.HTTPError) and e.code != 429 and e.code < 500:
+                raise  # it would only fail again
+            logger.warning("Trying again in %s s: %s", wait, e)
+            time.sleep(wait)
+    _fetch_once(url, target, progress)
+
+
+def _fetch_once(url: str, target: Path, progress: Optional[Progress]) -> None:
+    """Download to a temporary name, check it, then move it into place."""
     expected = _expected_sha256(url)
     part = target.with_name(target.name + ".part")
     digest = hashlib.sha256()

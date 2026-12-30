@@ -6,7 +6,7 @@
 set -e  # Exit on error
 
 echo "╔══════════════════════════════════════╗"
-echo "║     Locivox Setup Script v0.1.0      ║"
+echo "║   Locivox transcription tools setup  ║"
 echo "╚══════════════════════════════════════╝"
 echo ""
 

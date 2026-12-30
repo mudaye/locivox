@@ -2,7 +2,8 @@
 REM Locivox Setup Script for Windows
 
 echo ======================================
-echo     Locivox Setup Script v0.1.0
+echo     Locivox transcription tools setup
+echo     For dictation, close this and run start-dictation.bat
 echo ======================================
 echo.
 

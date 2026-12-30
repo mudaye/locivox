@@ -1,40 +1,27 @@
 ---
-name: Bug Report
-about: Report a bug to help us improve Locivox
-title: '[BUG] '
+name: Something doesn't work
+about: Locivox fails to start, record, paste or transcribe
+title: ''
 labels: bug
 assignees: ''
 ---
 
-## 🐛 Bug Description
-A clear and concise description of the bug.
+**What happened, and what did you expect?**
 
-## 📋 Steps to Reproduce
-1. Run command `python src/cli.py --model base`
-2. Do action '...'
-3. See error
 
-## ✅ Expected Behavior
-What you expected to happen.
+**What did you do just before?**
 
-## ❌ Actual Behavior
-What actually happened.
 
-## 🖼️ Screenshots
-If applicable, add screenshots to help explain the problem.
+**Your computer**
+- Windows, macOS or Linux, and its version:
+- Python version (`python --version`):
 
-## 💻 Environment
-- **OS:** [e.g., Windows 11, macOS 14, Ubuntu 22.04]
-- **Python Version:** [e.g., 3.11.5]
-- **Locivox Version:** [e.g., 0.1.0]
-- **Model:** [e.g., base, faster-whisper]
+**For dictation**, paste what `python -m src.dictation status` prints, and the last 20 lines of the
+log. On Windows, press Win + R and enter `%LOCALAPPDATA%\locivox\dictation.log`. The log holds
+timings, never your words.
 
-## 📝 Logs
-Please include relevant logs from `logs/locivox.log`:
+**For the transcription tools**, paste the command you ran, and the end of `logs/locivox.log`.
 
 ```
-Paste logs here
+Paste here
 ```
-
-## 🔍 Additional Context
-Any other context about the problem here.
