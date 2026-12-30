@@ -38,6 +38,7 @@ class Settings:
     auto_upgrade: bool = True
     max_download_mb: int = 700  # larger models are offered, never fetched unasked
     save_clips: bool = False  # keep corrected dictations to judge upgrades
+    keep_recordings: int = 10  # the last few, in memory, to look into a mistake
     microphone: str = ""  # part of a device name; empty means the system default
     microphone_stays_on: bool = False  # so that words spoken with the key press are kept
     microphone_way: str = ""  # how to open it, chosen by the microphone test
@@ -65,6 +66,8 @@ class Settings:
                 raise ValueError(f"{name} must be one of: {', '.join(allowed)}")
         if self.time_limit <= 0:
             raise ValueError("time_limit must be above zero")
+        if not 1 <= self.keep_recordings <= 50:
+            raise ValueError("keep_recordings must be from 1 to 50")
 
     @staticmethod
     def file() -> Path:

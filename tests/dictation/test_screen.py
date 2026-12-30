@@ -466,3 +466,47 @@ def test_microphone_test_is_applied(app, monkeypatch):
     wait_until(lambda: app.dictation.microphone.way == "raw")
     saved = Settings.load()
     assert (saved.microphone_way, saved.microphone_fade) == ("raw", 0.1)
+
+
+# Opens the real window and presses "Copy".
+RECORDING_WINDOW = """
+import tkinter as tk
+from src.dictation import recording_window
+
+def parts(widget):
+    yield widget
+    for child in widget.winfo_children():
+        yield from parts(child)
+
+def copy(window):
+    box = next(w for w in parts(window) if isinstance(w, tk.Text))
+    assert "meeting" in box.get("1.0", "end")
+    next(w for w in parts(window) if isinstance(w, tk.Button) and w["text"] == "Copy").invoke()
+
+mainloop = tk.Tk.mainloop
+tk.Tk.mainloop = lambda self, n=0: (self.after(300, copy, self), mainloop(self, n))
+recording_window.main()
+"""
+
+
+def test_what_was_written_for_a_recent_recording(app, editor, monkeypatch):
+    import pyperclip
+    from pynput.keyboard import Controller, Key
+
+    with Controller().pressed(Key.ctrl, Key.cmd):
+        wait_until(lambda: app.state == "recording")
+        time.sleep(0.5)
+    editor.wait_for((True, "kal meeting hai, कल "))
+    wait_until(lambda: app.state == "ready")
+    pyperclip.copy("something else")
+    run = subprocess.run
+    monkeypatch.setattr(
+        app_module.subprocess,
+        "run",
+        lambda command, **options: run([sys.executable, "-c", RECORDING_WINDOW], **options),
+    )
+    menu = {i.text: i for i in app.icon.menu.items}
+    newest = menu["Recent recordings"].submenu.items[0]
+    assert "kal meeting hai" in newest.text
+    {i.text: i for i in newest.submenu.items}["See what Locivox wrote..."](app.icon)
+    wait_until(lambda: pyperclip.paste() == "kal meeting hai, कल")

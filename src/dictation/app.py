@@ -43,6 +43,7 @@ from src.dictation.dictation import Dictation
 from src.dictation.keyboard import Hotkey, Paster, on_wayland
 from src.dictation.ladder import Ladder
 from src.dictation.overlay import Overlay
+from src.dictation.recordings import Recording
 from src.dictation.settings import Settings
 from src.dictation.store import ModelStore
 from src.dictation.text import Vocabulary
@@ -52,6 +53,7 @@ from src.dictation.version import version
 logger = logging.getLogger("locivox.dictation.app")
 
 SILENCES = (0, 2, 3, 5, 8)  # seconds before Enter is pressed, to choose from
+KEEP = (1, 3, 5, 10, 20)  # recordings to keep, to choose from
 IDLE = 90  # seconds without dictation before testing a new model
 CHECK_EVERY = 30
 STUCK_AFTER = 15.0  # seconds; nothing the hotkey starts should take this long
@@ -125,6 +127,7 @@ class App:
             on_level=self.overlay.level,
             on_download=self._show_download,
         )
+        self.dictation.recordings.keep(settings.keep_recordings)
         self._set_fade()
         self._set_voice_commands()
         self._set_experiments()
@@ -407,6 +410,23 @@ class App:
                 radio=True,
             )
 
+        def recent(recording: Recording):
+            return item(
+                in_menu(describe(recording)),
+                menu(
+                    item("See what Locivox wrote...", lambda: self._show_written(recording)),
+                    item("Save and play", lambda: self._save_recording(recording)),
+                ),
+            )
+
+        def keep(number: int):
+            return item(
+                "Only the last one" if number == 1 else f"The last {number}",
+                lambda: self._keep_recordings(number),
+                checked=lambda _: self.settings.keep_recordings == number,
+                radio=True,
+            )
+
         yield item(f"{self.how_to} to dictate", None, enabled=False)
         yield item(f"Model: {self.ladder.current(self.language).name}", None, enabled=False)
         yield item(f"Version: {self.version}", None, enabled=False)
@@ -493,8 +513,18 @@ class App:
         yield item("Fix the last dictation...", self._fix, enabled=self.dictation.last is not None)
         yield item(
             "Save and play the last recording",
-            self._save_recording,
+            lambda: self._save_recording(),
             enabled=self.dictation.last_audio is not None,
+        )
+        numbers = sorted({*KEEP, self.settings.keep_recordings})
+        recordings = self.dictation.recordings.newest_first()
+        yield item(
+            "Recent recordings",
+            menu(
+                *map(recent, recordings),
+                *([menu.SEPARATOR] if recordings else []),
+                item("How many to keep, until Locivox closes", menu(*map(keep, numbers))),
+            ),
         )
         for spec in self.ladder.needs_install(self.language):
             yield item(f"How to add {spec.name}", self._explain(spec))
@@ -667,7 +697,7 @@ class App:
         if self.icon is not None:
             self.icon.icon = self._picture()
             self.icon.title = f"Locivox: {state}"
-            if state == "ready":
+            if state in ("ready", "error"):
                 self._refresh()
         if state == "opening":
             self._unsure = []
@@ -742,16 +772,40 @@ class App:
     def _fix(self) -> None:
         threading.Thread(target=self._fix_last, name="fix", daemon=True).start()
 
-    def _save_recording(self) -> None:
+    def _save_recording(self, recording: Optional[Recording] = None) -> None:
         """If a missing word can be heard in it, the model lost it; if not, the microphone did."""
-        file = paths.data_dir() / "recordings" / f"{time.strftime('%Y-%m-%d %H.%M.%S')}.wav"
+        at = time.localtime(recording.at if recording else None)
+        audio = recording.audio if recording else self.dictation.last_audio
+        file = paths.data_dir() / "recordings" / f"{time.strftime('%Y-%m-%d %H.%M.%S', at)}.wav"
         file.parent.mkdir(parents=True, exist_ok=True)
-        # Speakers can be slow to wake up, which would hide the first word of the recording.
-        silence = np.zeros(RATE, np.float32)
-        save_wav(file, np.concatenate([silence, self.dictation.last_audio]))
+        if recording is None or not file.exists():  # a player may still have it open
+            # Speakers can be slow to wake up, which would hide the first word of the recording.
+            save_wav(file, np.concatenate([np.zeros(RATE, np.float32), audio]))
         self._notify(f"Saved to {file}")
         if sys.platform == "win32":
             os.startfile(file)
+
+    def _keep_recordings(self, number: int) -> None:
+        self.settings = self.settings.change("keep_recordings", str(number))
+        self.settings.save()
+        self.dictation.recordings.keep(number)
+        self._refresh()
+
+    def _show_written(self, recording: Recording) -> None:
+        def show() -> None:
+            import pyperclip
+
+            written = recording.text or _nothing(recording)
+            about = f"{describe(recording, False)}, {LANGUAGES[recording.language].name}"
+            answer = self._ask("recording_window", {"about": about, "text": written})
+            if answer is None:
+                return
+            try:
+                pyperclip.copy(written)
+            except pyperclip.PyperclipException as e:
+                self._notify(f"Could not copy: {e}")
+
+        threading.Thread(target=show, name="recording", daemon=True).start()
 
     def _edit_names(self) -> None:
         def edit() -> None:
@@ -820,6 +874,26 @@ def _microphone(settings: Settings) -> str:
 def shorten(text: str, limit: int = 160) -> str:
     """The end of a long text, which is the part still being thought about."""
     return text if len(text) <= limit else "..." + text[-limit:].partition(" ")[2]
+
+
+def _nothing(recording: Recording) -> str:
+    return "(a voice command)" if recording.command else "(nothing was written)"
+
+
+def describe(recording: Recording, words: bool = True) -> str:
+    """When it was made, how long it is and, to tell it from the others, how its text begins."""
+    minutes, seconds = divmod(round(recording.seconds), 60)
+    length = f"{minutes} min {seconds} s" if minutes else f"{seconds} s"
+    line = f"{time.strftime('%H:%M', time.localtime(recording.at))}, {length}"
+    if not words:
+        return line
+    text = " ".join(recording.text.split()) or _nothing(recording)
+    return f"{line}: {text if len(text) <= 40 else text[:40].rstrip() + '...'}"
+
+
+def in_menu(text: str) -> str:
+    """Windows underlines the letter after a single "&" instead of showing the sign."""
+    return text.replace("&", "&&") if sys.platform == "win32" else text
 
 
 def readable(hotkey: str) -> str:

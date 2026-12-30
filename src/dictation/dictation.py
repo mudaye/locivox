@@ -22,6 +22,7 @@ from src.dictation.catalog import LANGUAGES, MODELS, ModelSpec
 from src.dictation.commands import HINTS, LONGEST, may_become_one, switch_starts
 from src.dictation.ladder import Ladder
 from src.dictation.latin import go_on, in_latin, tidy
+from src.dictation.recordings import Recording, Recordings
 from src.dictation.store import ModelStore
 from src.dictation.text import Vocabulary, clean
 
@@ -127,6 +128,7 @@ class Dictation:
         self.on_download = on_download
         self.last: Optional[Result] = None
         self.last_audio: Optional[np.ndarray] = None  # also when nothing was understood
+        self.recordings = Recordings()
         # Recent speech for timing new models. Only ever held in memory.
         self.recent: Dict[str, Deque[np.ndarray]] = {}
         self.last_used = clock()
@@ -656,16 +658,21 @@ class Dictation:
 
     def _finish(self, take: _Take) -> None:
         self.last_audio = np.concatenate(take.audio)
+        recording = Recording(take.language, self.last_audio)
+        self.recordings.add(recording)
         started = self.clock()
         by_phrase = bool(take.typed or take.out or take.obeyed)
         if not by_phrase and take.language != "english" and self._is_command(take):
+            recording.command = True
             return
         checking = self.clock() - started
         heard = take.reading.command if take.reading else ""
+        recording.language = take.language  # it may have been changed while speaking
         last = take.segmenter.finish()
         self._segment(take, last, take.segments)
         if by_phrase and self._phrase_is_command(take, last, heard):
             self._end_sentence(take)
+            recording.text, recording.command = " ".join(take.typed), True
             return
         if self.paste_phrase is not None:
             self._obey_the_end(take, last, released=True)
@@ -679,7 +686,9 @@ class Dictation:
         if not rest:
             self._end_sentence(take)
         text = " ".join([*take.typed, *take.out, rest]).strip()
+        recording.text = text
         if not text and take.obeyed:
+            recording.command = True
             self.on_state("ready")
             return
         if not text:
@@ -687,6 +696,7 @@ class Dictation:
             self.notify(self._why_nothing(take))
             return
         if not by_phrase and self._is_command(take, text):
+            recording.text, recording.command = "", True
             return
         ready = self.clock()
         pasted = self.deliver(take.lead + rest) if rest else True
