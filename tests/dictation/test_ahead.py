@@ -2,7 +2,6 @@
 
 import sys
 import time
-import types
 
 import numpy as np
 import pytest
@@ -230,6 +229,26 @@ def test_a_command_in_the_middle_changes_the_language(world):  # noqa: F811
     assert world.dictation.last.language == "marathi" and world.states[-1] == "ready"
 
 
+@pytest.mark.parametrize("quiet", [1, 3, 5, 6, 7, 7.7, 9, 14])
+@pytest.mark.parametrize("live", [True, False])
+def test_a_command_is_obeyed_after_any_silence(world, quiet, live):  # noqa: F811
+    typed = phrases(world) if live else []
+    obeyed = []
+    world.says["indic-hi"] = world.says["parakeet-small"] = "switch to English"
+    world.dictation.on_command = lambda text: obeyed.append(text) or True
+    slowly(world, noise(quiet), speech(1.5), noise(1), language="hindi")
+    assert typed + world.pasted == [] and len(obeyed) == 1
+
+
+def test_words_that_are_a_command_are_never_typed(world):  # noqa: F811
+    """However long the sound was: here a machine is running before it."""
+    typed, heard = phrases(world), []
+    world.says["parakeet-small"] = "switch to English"
+    world.dictation.on_command = lambda text: heard.append(text) or text == "switch to English"
+    slowly(world, speech(9), noise(1))
+    assert typed + world.pasted == [] and heard
+
+
 @pytest.mark.parametrize(
     "words, start",
     [
@@ -371,6 +390,27 @@ def test_a_late_mark_never_starts_the_next_message(world, quiet, moved, expected
     dictation.moved_on = lambda: None
     dictation.cancel()
     assert "".join(pasted) == expected
+
+
+@pytest.mark.parametrize("scrap", [".", "?", "...", "Um. ."])
+@pytest.mark.parametrize("quiet", [1, 2.5])
+def test_a_scrap_of_sound_adds_no_second_mark(world, scrap, quiet):  # noqa: F811
+    pasted, model, dictation = [], Says(), world.dictation
+    dictation.create = lambda *a: model
+    dictation.paste_phrase = lambda text, space: pasted.append(text + " " * space) or True
+    dictation.deliver = lambda text: pasted.append(text) or True
+    dictation.prepare("english")
+    dictation.wait()
+    dictation.start("english")
+    for text, sound in (("Did it go?", speech(3)), (scrap, speech(0.6))):
+        model.text = text
+        both = np.concatenate([sound, noise(quiet)])
+        for i in range(0, len(both), 800):
+            world.microphone.say(both[i : i + 800])
+            dictation.wait()
+    dictation.stop()
+    dictation.wait()
+    assert "".join(pasted).strip() == "Did it go?" and dictation.last.text == "Did it go?"
 
 
 class Counts:
@@ -531,17 +571,37 @@ def test_cancelling_leaves_the_rest_out(world):  # noqa: F811
     assert typed == [] and world.pasted == []
 
 
-def test_the_clipboard_survives_two_quick_pastes(monkeypatch):
-    clipboard = ["mine"]
-    fake = types.SimpleNamespace(
-        copy=lambda text: clipboard.append(text),
-        paste=lambda: clipboard[-1],
-        PyperclipException=RuntimeError,
-    )
-    monkeypatch.setitem(sys.modules, "pyperclip", fake)
+class Clipboard:
+    """Another program may read it long after it was told to paste."""
+
+    PyperclipException = RuntimeError
+
+    def __init__(self):
+        self.text, self.others = "my password", []
+
+    def copy(self, text):
+        self.text = self.others.pop() if self.others else text
+
+    def paste(self):
+        return self.text
+
+
+def test_a_slow_program_never_pastes_what_was_copied_before(monkeypatch):
+    clipboard, read = Clipboard(), []
+    monkeypatch.setitem(sys.modules, "pyperclip", clipboard)
     paster = Paster()
-    paster.RESTORE_AFTER = 0.2
-    monkeypatch.setattr(paster, "_press_keys", lambda: True)
+    monkeypatch.setattr(paster, "_press_keys", lambda: read.append(clipboard.text) or True)
     assert paster.paste("one ") and paster.paste("two ")
-    time.sleep(0.4)
-    assert clipboard == ["mine", "one ", "two ", "mine"]
+    time.sleep(1)
+    assert read == ["one ", "two "] and clipboard.text == "two "
+
+
+def test_nothing_is_pasted_while_something_else_is_on_the_clipboard(monkeypatch):
+    clipboard, read = Clipboard(), []
+    monkeypatch.setitem(sys.modules, "pyperclip", clipboard)
+    paster = Paster()
+    monkeypatch.setattr(paster, "_press_keys", lambda: read.append(clipboard.text) or True)
+    clipboard.others = ["copied by another program"]
+    assert paster.paste("one ") and read == ["one "]
+    clipboard.others = ["copied by another program"] * 3
+    assert not paster.paste("two ") and read == ["one "] and clipboard.text == "two "

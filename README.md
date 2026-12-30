@@ -85,7 +85,8 @@ them, and how each was tested.
 - **The Indian language models write no punctuation or capitals.**
 - **Dogri, Kashmiri, Maithili, Santali and Sindhi are experimental.** They get 3 to 4 words in 10
   wrong.
-- **No speaker has checked the 16 newest languages yet.** [You could be the first](#help-wanted).
+- **The 16 newest languages are nearly unchecked.** Only Sanskrit has been tried by a person, and only
+  briefly. [You could be the first](#help-wanted) for the others.
 - **There is no installer.** You need Python. Windows gets the most testing, and pasting on macOS
   has not been tested at all.
 

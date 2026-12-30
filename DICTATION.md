@@ -60,6 +60,10 @@ Locivox starts and in the tray menu.
   hear you. *Keep the microphone on* also catches words spoken together with the key press.
 - If other words go missing, choose *Save and play the last recording* in the tray menu. If you can
   hear the word, the model missed it. If you cannot, the microphone did.
+- Noticed a mistake a few dictations later? *Recent recordings* in the tray menu has the last 10,
+  with what Locivox wrote for each. Choose there how many to keep, from only the last one to 20.
+  They are held in memory until Locivox closes, and saved only if you choose *Save and play*. If
+  they add up to more than 30 minutes, the oldest go first, which keeps them under about 60 MB.
 - To avoid holding the keys, right-click the tray icon and choose to press once to start and
   again to stop.
 - Press Esc to cancel. While holding, any other key cancels too.
@@ -146,6 +150,15 @@ So do Telugu, Malayalam, Punjabi, Konkani, Urdu, Nepali, Odia, Assamese, Sanskri
 written by the Hindi model, because the two sound alike. Bodo, Dogri and Sindhi are always in
 Devanagari, Manipuri in Meetei Mayek, Santali in Ol Chiki and Kashmiri in Perso-Arabic script.
 Sindhi in the Arabic script is not possible with this model.
+
+After a pause, the Sanskrit model tends to invent a verse number, as printed texts have. Locivox
+drops numbers that fall in silence and keeps the ones you say. Vedic pitch marks are removed, and
+Om is always "ॐ", or "om" in Latin letters. With computer voices reciting four verses in short
+pieces, 131 of 264 pieces had an invented number before, and 4 after.
+
+Words that people use about software, such as "configurable" and "overwrite", have their own list,
+`src/dictation/latin_data/software.txt`. Add a word there, with how it is said in Devanagari, if
+Locivox keeps missing it.
 
 The IndicConformer models write only Devanagari, so Locivox converts it, and works out which
 words were English. That adds about 0.02 seconds. On recordings of mixed Hindi and
@@ -294,10 +307,12 @@ Change one with `python -m src.dictation set NAME VALUE`, then restart Locivox.
 | `auto_upgrade` | `on` | Test better models when idle |
 | `max_download_mb` | `700` | Largest model to download unasked |
 | `save_clips` | `off` | Keep the recordings you correct, to judge future upgrades |
+| `keep_recordings` | `10` | Recent recordings to hold in memory, from 1 to 50 |
 | `microphone_stays_on` | `off` | Listen between dictations, to catch the first word |
 | `voice_commands` | `off` | Obey instructions such as "switch to Tamil" |
 | `paste_sooner` | `off` | Experiment: read speech during pauses. See below |
 | `paste_phrases` | `off` | Experiment: paste while you speak. Needs `mode` to be `toggle` |
+| `type_phrases` | `on` | With `paste_phrases`, on Windows: type the words as key presses |
 | `send_after` | `0` | Experiment: press Enter after this many seconds of silence, such as `3` |
 | `words_at_cursor` | `off` | Experiment: show words at the text cursor until they are pasted |
 | `live_words` | `off` | Experiment: show the words while you speak. See below |
@@ -322,6 +337,9 @@ Locivox works as it did before, with the same models.
   In English, a full stop waits for your next words, because you may only have stopped to think.
   After 1.5 seconds of quiet it is pasted anyway. If you press Enter or click before that, to
   send a message for instance, it is left out, so that it cannot end up in the next message.
+  On Windows, the words are typed as key presses, so what you copied stays on the clipboard, and a
+  slow program cannot lose a phrase. If a program does not take them well, untick *Type those
+  words as key presses*, and they are pasted.
   With voice commands on, you can also say one in the middle, such as "switch to Marathi", with a
   short pause before it and a longer one after. Words that sound like the start of a command wait
   until that is clear.
@@ -429,4 +447,6 @@ correct a dictation with `save_clips` on. The last few recordings are held in me
 testing models, and are gone when Locivox closes. The log holds timings, never your words.
 The practice window keeps the text of what it heard, and the marks, in `practice-<language>.jsonl`
 beside the settings, so that *Copy marks* can use them. Delete the file to start again.
-Dictated text passes through the clipboard, and the text that was there is put back after.
+Dictated text passes through the clipboard, except with *Paste while I speak* on Windows, and replaces what was there. It is not put back, as a
+slow program could then paste that instead of your words. To keep what you copy, turn on
+Windows' clipboard history, and press Win+V to choose from it.

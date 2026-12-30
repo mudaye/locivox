@@ -80,6 +80,13 @@ def sounding_for(audio: np.ndarray) -> float:
     return (int(loud[-1]) + 1 - int(loud[0])) * FRAME / RATE if len(loud) else 0.0
 
 
+def from_the_first_sound(audio: np.ndarray) -> np.ndarray:
+    """Without the wait before it, except for the last half second."""
+    levels = loudness(audio)
+    loud = np.flatnonzero(levels > soft_level(levels)) if len(levels) else levels
+    return audio[max(0, int(loud[0]) * FRAME - RATE // 2) :] if len(loud) else audio
+
+
 def after_gaps(audio: np.ndarray) -> List[int]:
     """The middle of each short pause, in samples, beginning with the last one."""
     levels = loudness(audio)
