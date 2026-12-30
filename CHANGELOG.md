@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+Locivox now dictates into any app. Install it with `pip install "locivox[dictation]"`, then run
+`locivox-dictate setup`.
+
 ### Added
-- `locivox-dictate`: hold a key in any app, speak, and the text is pasted at the cursor
+- `locivox-dictate`: hold a key in any app, speak, and the text is pasted at the cursor. Dictated text that is pasted stays on the clipboard, so that a slow
+  program can't be given what you had copied before
 - Indian English, Hindi, Marathi, Hinglish and Minglish, each with its own set of models
 - Gujarati, Kannada and Tamil, in Latin letters or their own scripts, with English mixed in
 - Bengali, in Latin letters or its own script
@@ -35,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hindi, Marathi and Minglish written in Latin letters, with English words given back their
   spelling, or in Devanagari if you prefer
 - Hinglish and Minglish switch to the English model by themselves when you speak mostly English
+- Experiments, off until you turn them on: paste sooner, paste while you speak, show words as you
+  say them, and press Enter when you stop talking
 - Filler-word removal, a personal vocabulary, and a window for fixing the last dictation
 
 ### Fixed
@@ -134,6 +142,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - colorama 0.4.6
 - tqdm 4.66.1
 
-[Unreleased]: https://github.com/mudaye/locivox/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/mudaye/locivox/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/mudaye/locivox/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/mudaye/locivox/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mudaye/locivox/releases/tag/v0.4.0

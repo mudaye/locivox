@@ -189,3 +189,14 @@ def test_the_english_model_takes_over_only_for_english_speech():
     hindi.text = "व्हाट कैन आई डू फॉर यू"
     assert engine.transcribe(None, LANGUAGES["hinglish"]) == "What can I do?"
     assert english.languages == ["english"]
+
+
+def test_missing_packages_are_explained(monkeypatch, capsys):
+    from src.dictation import cli
+
+    def status(args):
+        raise ModuleNotFoundError("No module named 'psutil'", name="psutil")
+
+    monkeypatch.setattr(cli, "status", status)
+    assert cli.main(["status"]) == 1
+    assert "locivox[dictation]" in capsys.readouterr().err

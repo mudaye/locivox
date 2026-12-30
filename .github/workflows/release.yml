@@ -38,6 +38,16 @@ jobs:
           grep -qxF "__version__ = \"$VERSION\"" src/__init__.py
           grep -qF "## [${VERSION%%rc*}]" CHANGELOG.md
 
+      - name: Make the README's links work on PyPI
+        run: |
+          python - <<'PY'
+          import os, re
+          from pathlib import Path
+          readme = Path("README.md")
+          page = f"https://github.com/mudaye/locivox/blob/{os.environ['GITHUB_REF_NAME']}/"
+          readme.write_text(re.sub(r"\]\((?!https?:|#)", f"]({page}", readme.read_text()))
+          PY
+
       - name: Build wheel and sdist
         run: python -m build
 
@@ -50,10 +60,49 @@ jobs:
           name: python-package-distributions
           path: dist/
 
+  # ── A version on PyPI can't be replaced, so install it and start it first ──
+  try-it:
+    name: Install and start (${{ matrix.os }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+      - name: Install PortAudio
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libportaudio2
+
+      - name: Install the package
+        run: pip install "$(ls dist/*.whl)[dictation]"
+
+      - name: Start it
+        run: |
+          mkdir elsewhere && cd elsewhere
+          locivox-dictate --version
+          locivox-dictate status
+          locivox-batch --help
+          python -c "import wave; w = wave.open('quiet.wav', 'wb'); w.setparams((1, 2, 16000, 0, 'NONE', '')); w.writeframes(bytes(32000)); w.close()"
+          locivox-dictate transcribe quiet.wav
+
   # ── 2. Publish to TestPyPI (always on any tag) ───────────────────────────
   publish-test:
     name: Publish to TestPyPI
-    needs: build
+    needs: [build, try-it]
     runs-on: ubuntu-latest
     environment:
       name: testpypi
