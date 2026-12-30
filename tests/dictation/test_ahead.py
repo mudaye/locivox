@@ -372,7 +372,7 @@ def test_a_late_mark_never_starts_the_next_message(world, quiet, moved, expected
     assert "".join(pasted) == expected
 
 
-@pytest.mark.parametrize("scrap", [".", "?", "..."])
+@pytest.mark.parametrize("scrap", [".", "?", "...", "Um. ."])
 @pytest.mark.parametrize("quiet", [1, 2.5])
 def test_a_scrap_of_sound_adds_no_second_mark(world, scrap, quiet):  # noqa: F811
     pasted, model, dictation = [], Says(), world.dictation

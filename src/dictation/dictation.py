@@ -500,6 +500,8 @@ class Dictation:
         # For a breath or a click, a model may write a full stop or question mark and no words.
         said = [text for text in texts if any(map(str.isalnum, text))]
         text = tidy(" ".join(said), LANGUAGES[take.language])
+        if not any(map(str.isalnum, text)):
+            return ""  # "Um. ." leaves one too
         text = self.vocabulary.apply(text)
         if len(take.typed) > take.sent and take.typed[-1][-1] not in ".?!।":
             return go_on(text, self.vocabulary.names)  # there was a pause within a sentence

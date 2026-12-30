@@ -267,6 +267,7 @@ def test_a_slow_program_does_not_get_what_was_copied_before(app):
     editor = Editor(SLOW_EDITOR)
     try:
         editor.wait_for((True, ""))
+        time.sleep(1)  # Windows is still bringing it to the front
         assert app.paster.paste("one ")
         editor.wait_for((True, "one "))
     finally:
@@ -280,6 +281,7 @@ def test_typed_words_arrive_whole_and_in_order(app, standard_editor):
     import pyperclip
 
     pyperclip.copy("mine")
+    time.sleep(1)
     for part in re.findall(".{1,40}", MIXED):
         assert app.paster.type(part)
     standard_editor.wait_for((True, MIXED))
