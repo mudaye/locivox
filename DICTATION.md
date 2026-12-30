@@ -152,6 +152,10 @@ drops numbers that fall in silence and keeps the ones you say. Vedic pitch marks
 Om is always "ॐ", or "om" in Latin letters. With computer voices reciting four verses in short
 pieces, 131 of 264 pieces had an invented number before, and 4 after.
 
+Words that people use about software, such as "configurable" and "overwrite", have their own list,
+`src/dictation/latin_data/software.txt`. Add a word there, with how it is said in Devanagari, if
+Locivox keeps missing it.
+
 The IndicConformer models write only Devanagari, so Locivox converts it, and works out which
 words were English. That adds about 0.02 seconds. On recordings of mixed Hindi and
 English, it gave 84% of the English words that the model had heard their right spelling, and
