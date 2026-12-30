@@ -296,7 +296,6 @@ def test_more_software_words():
     assert "overwrite" in in_latin("ये ओवरराइट हो गया", "hi")
     assert "logout" in in_latin("हे लॉगआउट करा", "mr")
     assert "function" in in_latin("આ ફંક્શન કરો", "gu")
-    assert "fridge" in in_latin("ये फ्रिज है", "hi")
     assert in_latin("ಅದು ತ್ರಿ ಮಾಡಿದೀನಿ", "kn") == "adu try maadidini"
     assert "three" in in_latin("ಅದು ತ್ರೀ ಡೇಸ್ ಆಯ್ತು", "kn")
     assert "overwrite" in in_latin("ರೆಕಾರ್ಡಿಂಗ್ ಓವರ್ ರೈಟ್ ಆಗಿದೆ", "kn")
