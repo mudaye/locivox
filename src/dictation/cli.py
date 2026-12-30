@@ -27,6 +27,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         return args.action(args) or 0
     except KeyboardInterrupt:
         return 130
+    except ModuleNotFoundError as e:
+        if (e.name or "").startswith("src"):
+            raise
+        print(f"Error: dictation needs a package that is missing: {e.name}", file=sys.stderr)
+        print('Install it with: pip install "locivox[dictation]"', file=sys.stderr)
+        return 1
     except (ValueError, RuntimeError, OSError) as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1

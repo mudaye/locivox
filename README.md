@@ -116,6 +116,10 @@ python -m src.dictation
 
 Hold **Ctrl + Option** on macOS or **Ctrl + Alt** on Linux.
 
+**With pip:** `pip install "locivox[dictation]"`, then `locivox-dictate setup` and
+`locivox-dictate`. This also installs the [transcription tools](#also-in-this-repository) and
+PyTorch, so it is a much larger download than the ways above.
+
 Each Indian language downloads about 190 MB the first time, and 140 MB more once for the English
 mixed into it. After that you can turn the Wi-Fi off.
 

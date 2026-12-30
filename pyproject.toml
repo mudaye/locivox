@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "locivox"
-version = "0.4.1"
+version = "0.5.0"
 description = "Offline dictation into any app, for Indian English and 22 Indian languages, on a laptop without a graphics card"
 readme = "README.md"
 requires-python = ">=3.9"

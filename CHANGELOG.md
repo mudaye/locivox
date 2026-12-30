@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+Locivox now dictates into any app. Install it with `pip install "locivox[dictation]"`, then run
+`locivox-dictate setup`.
+
 ### Added
 - `locivox-dictate`: hold a key in any app, speak, and the text is pasted at the cursor
 - Indian English, Hindi, Marathi, Hinglish and Minglish, each with its own set of models
@@ -128,6 +133,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - colorama 0.4.6
 - tqdm 4.66.1
 
-[Unreleased]: https://github.com/mudaye/locivox/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/mudaye/locivox/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/mudaye/locivox/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/mudaye/locivox/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mudaye/locivox/releases/tag/v0.4.0
