@@ -4,7 +4,8 @@
 
 Hold a key in any app, talk, let go. The words appear at your cursor. Indian English and 22 Indian
 languages, with English mixed in the way people really mix it. No graphics card, no account, no
-cloud.
+cloud. It can also help you [learn to speak](#learn-a-language-by-speaking-it) Bengali, Marathi or
+Tamil.
 
 | What a speech model writes | What Locivox types |
 | --- | --- |
@@ -12,7 +13,7 @@ cloud.
 | लॅपटॉप स्लो झालाय रिस्टार्ट करून बघ | laptop slow jhalay restart karun bagh |
 | நாளைக்கு ஆபீஸ்ல மீட்டிங் இருக்கு | naalaikku officela meeting irukku |
 
-If you want the language's own script instead, that is one tick in the menu.
+If you want the language's own script instead, that is one tick in the menu or a voice command.
 
 ## Why this exists
 
@@ -112,15 +113,32 @@ Hold **Ctrl + Option** on macOS or **Ctrl + Alt** on Linux.
 Each Indian language downloads about 190 MB the first time, and 140 MB more once for the English
 mixed into it. After that you can turn the Wi-Fi off.
 
+## Learn a language by speaking it
+
+A speech model that hears a language can also tell you whether you were understood. Choose
+*Practise speaking* in the menu, then Bengali, Marathi or Tamil, and take 33 to 41 everyday phrases
+one at a time:
+
+1. **Listen** to the phrase.
+2. **Say it** and record yourself.
+3. **See which words were recognised**, and which were not.
+4. **Compare**: hear the voice and your own recording one after the other.
+
+Like dictation, it runs on your computer. Your recordings are gone when you close the window.
+
+**How far to trust it.** A mark means "recognised", not "well pronounced". In recordings of people
+reading aloud, it doubted 7% of the words in Bengali, 10% in Marathi and 13% in Tamil. It misses many
+slips too, such as "balo" for "bhalo" two times in three. If a mark is wrong, click the word to say
+so. No native speaker has checked the phrases yet. [DICTATION.md](DICTATION.md#practise-speaking) has
+the measurements.
+
 ## What else it does
 
 - **Types while you are still talking.** Words land in your app about 1.5 seconds behind you in
   English, and 1.7 to 3.5 in Hindi and Marathi. An experiment, off until you turn it on.
-- **Changes language by voice.** Say "switch to Tamil", even in the middle of a recording when it
-  types as you talk.
+- **Obeys voice commands**, once you tick them in the menu. Say "switch to Tamil" or "write in its own
+  script", even in the middle of a recording when it types as you talk.
 - **Learns names.** Teach it one, and it also catches other spellings that sound the same.
-- **Helps you practise speaking** Bengali, Marathi and Tamil: listen, repeat, and see which words
-  were recognised.
 
 [DICTATION.md](DICTATION.md) covers all of it, with every setting.
 
