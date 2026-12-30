@@ -471,6 +471,14 @@ class App:
                     self._switch_at_cursor,
                     checked=lambda _: self._at_cursor,
                 ),
+                item(
+                    "Type those words as key presses, without the clipboard",
+                    lambda: self._change(
+                        type_phrases="off" if self.settings.type_phrases else "on"
+                    ),
+                    checked=lambda _: self.settings.type_phrases,
+                    visible=sys.platform == "win32" and self.dictation.paste_phrase is not None,
+                ),
                 item("Press Enter when I stop talking", menu(*map(sending, SILENCES))),
                 item(
                     "Copy how long the last dictations took",
@@ -553,7 +561,8 @@ class App:
                 return False  # it is pasted with the next phrase
             self.hotkey.attention.begin()
         self._unsure = []  # none of that was an instruction
-        return self.paster.paste(text + " " if space else text)
+        insert = self.paster.type if self.settings.type_phrases else self.paster.paste
+        return insert(text + " " if space else text)
 
     def _moved_on(self) -> Optional[str]:
         """What to paste between two phrases if the person did something after the first."""

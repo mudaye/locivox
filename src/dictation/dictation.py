@@ -423,7 +423,7 @@ class Dictation:
             self._show_coming(take, [])
             return
         self._obey_the_end(take, audio, released=False)
-        if take.typed_from < len(take.texts):
+        if self._clean(take, take.texts[take.typed_from :]):
             self._decide(take, audio)
         rest = self._rest(take)
         ends = bool(rest) and rest[-1][-1] in ".?!" and len(rest[-1]) > 1
@@ -497,7 +497,11 @@ class Dictation:
                 return
 
     def _clean(self, take: _Take, texts: List[str]) -> str:
-        text = tidy(" ".join(t for t in texts if t), LANGUAGES[take.language])
+        # For a breath or a click, a model may write a full stop or question mark and no words.
+        said = [text for text in texts if any(map(str.isalnum, text))]
+        text = tidy(" ".join(said), LANGUAGES[take.language])
+        if not any(map(str.isalnum, text)):
+            return ""  # "Um. ." leaves one too
         text = self.vocabulary.apply(text)
         if len(take.typed) > take.sent and take.typed[-1][-1] not in ".?!।":
             return go_on(text, self.vocabulary.names)  # there was a pause within a sentence
