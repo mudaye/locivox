@@ -298,6 +298,7 @@ Change one with `python -m src.dictation set NAME VALUE`, then restart Locivox.
 | `voice_commands` | `off` | Obey instructions such as "switch to Tamil" |
 | `paste_sooner` | `off` | Experiment: read speech during pauses. See below |
 | `paste_phrases` | `off` | Experiment: paste while you speak. Needs `mode` to be `toggle` |
+| `send_after` | `0` | Experiment: press Enter after this many seconds of silence, such as `3` |
 | `words_at_cursor` | `off` | Experiment: show words at the text cursor until they are pasted |
 | `live_words` | `off` | Experiment: show the words while you speak. See below |
 | `microphone` | system default | Part of a name from `python -m src.dictation microphones` |
@@ -324,6 +325,12 @@ Locivox works as it did before, with the same models.
   With voice commands on, you can also say one in the middle, such as "switch to Marathi", with a
   short pause before it and a longer one after. Words that sound like the start of a command wait
   until that is clear.
+- **Press Enter when I stop talking.** Choose how many seconds of silence it takes; 3 is a good
+  start. Everything you said is pasted first, and then Enter is pressed once, so you can send one
+  message after another without touching the keyboard. In noise it goes by whether you say new
+  words. If you press Enter yourself, click or go to another window, it leaves that text alone.
+  Careful: a long pause to think sends an unfinished message, and in a terminal Enter runs what
+  was typed. This turns on *Paste while I speak*, which it needs.
 - **Show the words while I speak.** The model reads your speech again about once a second, or
   less often if it is slow, and shows the words in the status window. White words are settled and
   grey ones may change. They are not typed into your document from there. There is no status

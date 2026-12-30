@@ -51,6 +51,7 @@ from src.dictation.version import version
 
 logger = logging.getLogger("locivox.dictation.app")
 
+SILENCES = (0, 2, 3, 5, 8)  # seconds before Enter is pressed, to choose from
 IDLE = 90  # seconds without dictation before testing a new model
 CHECK_EVERY = 30
 STUCK_AFTER = 15.0  # seconds; nothing the hotkey starts should take this long
@@ -381,6 +382,15 @@ class App:
         def practice(choice: str):
             return item(f"{LANGUAGES[choice].name}...", lambda: self._practise(choice))
 
+        def sending(seconds: float):
+            return item(
+                f"After {seconds:g} seconds" if seconds else "Off",
+                lambda: self._send_after(seconds),
+                checked=lambda _: seconds
+                == (self.settings.send_after if self.dictation.paste_phrase else 0),
+                radio=True,
+            )
+
         def language(choice: str):
             return item(
                 label(choice),
@@ -461,6 +471,7 @@ class App:
                     self._switch_at_cursor,
                     checked=lambda _: self._at_cursor,
                 ),
+                item("Press Enter when I stop talking", menu(*map(sending, SILENCES))),
                 item(
                     "Copy how long the last dictations took",
                     self._copy_timings,
@@ -516,6 +527,8 @@ class App:
         phrases = self.settings.paste_phrases and self.settings.mode == "toggle"
         self.dictation.paste_phrase = self._paste_phrase if phrases else None
         self.dictation.moved_on = self._moved_on
+        self.dictation.press_enter = self._press_enter
+        self.dictation.send_after = max(0.0, self.settings.send_after)
         self.dictation.only_new_words = phrases and self.settings.words_at_cursor
 
     def _show_words(self, settled: str, rest: str) -> None:
@@ -547,6 +560,19 @@ class App:
         if self.hotkey is None or not self.hotkey.attention.moved():
             return None
         return "" if self.hotkey.attention.entered else " "
+
+    def _press_enter(self) -> bool:
+        if self.hotkey:
+            self.hotkey.wait_until_released()
+            if self.hotkey.chord.down & self.hotkey.chord.keys:
+                return False  # with these held, it would be a shortcut
+        return self.paster.enter()
+
+    def _send_after(self, seconds: float) -> None:
+        if seconds:  # it is about words that are already in another program
+            self._change(send_after=str(seconds), paste_phrases="on", mode="toggle")
+        else:
+            self._change(send_after="0")
 
     def _switch_phrases(self) -> None:
         if self.settings.paste_phrases and self.settings.mode == "toggle":
