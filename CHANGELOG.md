@@ -38,6 +38,8 @@ Locivox now dictates into any app. Install it with `pip install "locivox[dictati
 - Hindi, Marathi and Minglish written in Latin letters, with English words given back their
   spelling, or in Devanagari if you prefer
 - Hinglish and Minglish switch to the English model by themselves when you speak mostly English
+- Experiments, off until you turn them on: paste sooner, paste while you speak, show words as you
+  say them, and press Enter when you stop talking
 - Filler-word removal, a personal vocabulary, and a window for fixing the last dictation
 
 ### Fixed
