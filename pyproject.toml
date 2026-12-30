@@ -5,10 +5,10 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "locivox"
 version = "0.4.1"
-description = "Local Voice Transcription System - Privacy-first, model-agnostic speech-to-text"
+description = "Offline dictation into any app, for Indian English and 22 Indian languages, on a laptop without a graphics card"
 readme = "README.md"
 requires-python = ">=3.9"
-license = {text = "MIT"}
+license = {text = "MIT for the code. The word lists and phrases in src/dictation keep their own licences, named in the README beside them"}
 authors = [
     {name = "Locivox Contributors"}
 ]
@@ -16,7 +16,11 @@ maintainers = [
     {name = "Locivox Contributors"}
 ]
 keywords = [
+    "dictation",
     "speech-to-text",
+    "hindi",
+    "hinglish",
+    "indian-languages",
     "transcription",
     "whisper",
     "stt",
@@ -36,15 +40,17 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Multimedia :: Sound/Audio :: Speech",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 
 dependencies = [
     "faster-whisper>=1.0.0",
-    "openai-whisper>=20231117",
+    "openai-whisper>=20250625",
     "sounddevice>=0.4.6",
-    "numpy>=1.24.0,<2.0.0",
+    "numpy>=1.24.0",
+    "numba>=0.60",  # used by librosa and openai-whisper. Older ones do not install on new Pythons
     "soundfile>=0.12.1",
     "librosa>=0.10.0",
     "silero-vad>=4.0.0",
@@ -53,11 +59,26 @@ dependencies = [
     "pyyaml>=6.0.0",
     "colorama>=0.4.6",
     "tqdm>=4.66.0",
+    "platformdirs>=4.0.0",
 ]
 
 [project.optional-dependencies]
 gui = [
     "PyQt6>=6.5.0",
+]
+dictation = [
+    "pywhispercpp>=1.5",
+    "sherpa-onnx>=2.0",
+    "pynput>=1.7.7",
+    "pystray>=0.19.5",
+    "pillow>=10",
+    "pyperclip>=1.8",
+    "psutil>=5.9",
+    "jellyfish>=1.0",
+]
+flex = [
+    "huggingface_hub>=0.30",
+    "openvino>=2024.4",
 ]
 dev = [
     "pytest>=7.4.0",
@@ -84,12 +105,14 @@ locivox-stream = "src.cli_streaming:main"
 locivox-batch = "src.cli_batch:main"
 locivox-watch = "src.watcher:main"
 locivox-gui = "src.gui_main:main"
+locivox-dictate = "src.dictation.cli:main"
 
 [tool.setuptools]
-packages = ["src", "src.gui"]
+packages = ["src", "src.gui", "src.dictation"]
 
 [tool.setuptools.package-data]
 src = ["*.yaml", "*.yml", "*.txt"]
+"src.dictation" = ["latin_data/*", "practice_data/*"]
 
 [tool.black]
 line-length = 100

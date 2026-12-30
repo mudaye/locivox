@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `locivox-dictate`: hold a key in any app, speak, and the text is pasted at the cursor
+- Indian English, Hindi, Marathi, Hinglish and Minglish, each with its own set of models
+- Gujarati, Kannada and Tamil, in Latin letters or their own scripts, with English mixed in
+- Bengali, in Latin letters or its own script
+- Telugu, Malayalam, Punjabi, Konkani, Urdu, Nepali, Odia, Assamese, Sanskrit and Maithili, in
+  Latin letters or their own scripts, and Bodo, Manipuri, Sindhi, Santali, Dogri and Kashmiri in
+  their own scripts. Five of them are marked experimental
+- A window for practising Bengali, Marathi and Tamil phrases: listen, repeat, and see which words
+  were recognised, with a way to report marks that are wrong
+- Marathi words such as "हवं" and "होतं" keep their last vowel in Latin letters: "hava", "hota"
+- Models upgrade themselves: a heavier model is tested while the computer is idle, and used
+  only if it is fast enough and, where test recordings exist, makes fewer mistakes
+- Parakeet for Indian English, which made less than half the mistakes of Whisper base at a
+  higher speed, and Whisper through whisper.cpp, with its window fitted to the speech
+- A bar on screen that shows listening, transcribing, the result or the problem
+- Words that trail off at the end of a sentence are raised before the model hears them
+- A one-time suggestion to keep the microphone on, if recordings keep starting mid-speech
+- A microphone test, for laptops that swallow the first word
+- Voice commands, off until you tick them in the tray menu: change the language or letters, undo
+  that, and ask for the current settings, with or without saying "Locivox" first
+- A list of your own names, which the English models listen for
+- Names you teach it are recognised by sound, however they were misheard
+- Hindi, Marathi and Minglish written in Latin letters, with English words given back their
+  spelling, or in Devanagari if you prefer
+- Hinglish and Minglish switch to the English model by themselves when you speak mostly English
+- Filler-word removal, a personal vocabulary, and a window for fixing the last dictation
+
+### Fixed
+- Installed copies of Locivox failed to start outside the source folder, because
+  `config.yaml` was not part of the package
+- Installing on Python 3.12 and newer, where the old pinned packages do not exist
+- Model downloads try again when the server is busy or the connection drops
+- Punctuation cleanup turned "hi there" into "hI there" and "10,000" into "10, 000"
+
 ## [0.4.1] - 2026-02-17
 
 ### Fixed
@@ -93,5 +128,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - colorama 0.4.6
 - tqdm 4.66.1
 
-[Unreleased]: https://github.com/yourusername/locivox/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/yourusername/locivox/releases/tag/v0.1.0
+[Unreleased]: https://github.com/mudaye/locivox/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/mudaye/locivox/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/mudaye/locivox/releases/tag/v0.4.0

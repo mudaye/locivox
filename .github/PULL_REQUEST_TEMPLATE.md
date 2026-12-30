@@ -17,8 +17,8 @@ Closes #(issue number)
 ## 🧪 Testing
 How has this been tested?
 
-- [ ] Tested locally with `base` model
-- [ ] Tested with different audio inputs
+- [ ] `pytest` passes
+- [ ] Tried by dictating, or with a recording
 - [ ] Checked error handling
 - [ ] Verified on Windows/macOS/Linux
 
@@ -32,7 +32,6 @@ Add screenshots to demonstrate the changes.
 - [ ] I have updated the documentation accordingly
 - [ ] My changes generate no new warnings
 - [ ] I have added tests that prove my fix is effective or that my feature works (if applicable)
-- [ ] New and existing unit tests pass locally with my changes (if applicable)
 
 ## 📎 Additional Notes
 Any additional information or context for reviewers.

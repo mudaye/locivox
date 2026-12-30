@@ -16,8 +16,8 @@ First off, thank you for considering contributing to Locivox! 🎉
 - Complete error message and stack trace
 - Steps to reproduce
 - Expected vs actual behavior
-- Relevant config from `config.yaml`
-- Log file contents from `logs/locivox.log`
+- For dictation: the output of `python -m src.dictation status`, and the end of `dictation.log`
+- For the transcription tools: relevant config from `config.yaml`, and `logs/locivox.log`
 
 ### Suggesting Features
 
@@ -52,7 +52,7 @@ We love feature ideas! Please:
 
 ```bash
 # Clone your fork
-git clone https://github.com/mudaye/locivox.git
+git clone https://github.com/YOUR-NAME/locivox.git
 cd locivox
 
 # Create virtual environment
@@ -62,11 +62,12 @@ source venv/bin/activate  # Windows: venv\Scripts\activate
 # Install dependencies
 pip install -r requirements.txt
 
-# Install dev dependencies (coming soon)
-# pip install -r requirements-dev.txt
+pip install -r requirements-dictation.txt
+pip install -r requirements-dev.txt
 
-# Run tests (coming soon)
-# pytest tests/
+# Run the tests. The dictation ones use stand-ins. tests/test_cli.py downloads Whisper base
+pytest
+pytest tests/dictation            # one part
 ```
 
 ## 📝 Code Style
@@ -101,7 +102,7 @@ def transcribe_audio(audio_data: np.ndarray, language: str = "en") -> Dict[str, 
     # Implementation
 ```
 
-## 🧪 Testing Guidelines (Coming Soon)
+## 🧪 Testing Guidelines
 
 - Write unit tests for new functions
 - Add integration tests for features
@@ -110,49 +111,39 @@ def transcribe_audio(audio_data: np.ndarray, language: str = "en") -> Dict[str, 
 
 ## 📚 Documentation
 
-- Update README.md if adding features
+- Update DICTATION.md or TRANSCRIPTION.md if adding features
 - Add entries to TROUBLESHOOTING.md for common issues
-- Update ROADMAP.md if implementing planned features
+- Update ROADMAP.md if you close a gap listed there
 - Include docstrings for all public APIs
 - Add examples for new functionality
 
 ## 🎯 Priority Areas
 
-**Beginner-Friendly:**
-- Documentation improvements
-- Bug fixes with clear reproduction steps
-- Adding tests
-- UI/UX polish
+**No programming needed:**
+- Dictate in a language you speak, and report what you said and what Locivox wrote
+- Correct common words and spellings in `src/dictation/latin_data`
+- Report timings from an old or small computer
 
-**Intermediate:**
-- New output format support (VTT, Markdown, PDF)
-- Audio preprocessing (noise reduction, normalization)
-- Performance benchmarking
-- CLI enhancements
+**With programming:**
+- The known gaps in [ROADMAP.md](ROADMAP.md)
+- Tests, and bugs with clear steps to reproduce them
 
-**Advanced:**
-- New STT model integrations (Vosk, Coqui, wav2vec2)
-- Real-time streaming implementation (Phase 2)
-- GUI development (Phase 4)
-- Speaker diarization (Phase 3)
-- Mobile app development
+A new speech model needs numbers: words wrong, and seconds per 10 seconds of speech on two processor
+cores. If it is too slow there, it can still be offered, but never as the first choice.
 
 ## 💬 Communication
 
-- Use GitHub Issues for bug reports and feature requests
-- Use GitHub Discussions for questions and general discussion
+- Use GitHub Issues for bug reports, feature requests and questions
+- Report security problems privately, as [SECURITY.md](SECURITY.md) says
 - Be respectful and constructive
 - Follow the [Code of Conduct](CODE_OF_CONDUCT.md)
 
 ## 🏆 Recognition
 
-Contributors will be:
-- Listed in the README credits section
-- Mentioned in release notes
-- Given credit in commit messages
+Your commits stay under your name, and release notes mention what you contributed.
 
 ## ❓ Questions?
 
-Not sure where to start? Open an issue with the `question` label or check existing discussions.
+Not sure where to start? Open an issue with the `question` label.
 
 Thank you for contributing to Locivox! 🎤✨

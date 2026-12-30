@@ -4,22 +4,30 @@ on:
   push:
     branches: [ main, develop ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ main, develop, 'claude/**' ]
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    # A run takes about 5 minutes. Without this, one that hangs holds a pull request for 6 hours.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         # Primary testing on Linux (fastest, most reliable)
         os: [ubuntu-latest]
-        python-version: ['3.9', '3.10', '3.11', '3.12']
-        # Include one Windows and one macOS for compatibility checks
+        python-version: ['3.10', '3.11', '3.12']
+        # Include one Windows for compatibility checks. macOS is left out for now, because its
+        # machines keep pull requests waiting. To bring it back, add macos-latest below: the
+        # steps for it are still here.
         include:
+          # ubuntu-latest no longer offers Python 3.9
+          - os: ubuntu-24.04
+            python-version: '3.9'
           - os: windows-latest
-            python-version: '3.11'
-          - os: macos-latest
             python-version: '3.11'
     
     steps:
@@ -32,7 +40,10 @@ jobs:
     
     - name: Install PortAudio Library (Ubuntu)
       if: runner.os == 'Linux'
-      run: sudo apt-get update && sudo apt-get install -y portaudio19-dev libportaudio2 libasound-dev
+      run: |
+        sudo apt-get update && sudo apt-get install -y portaudio19-dev libportaudio2 libasound-dev pulseaudio
+        # PortAudio refuses to load at all without a sound server
+        pulseaudio --start
     
     - name: Install FFmpeg (Ubuntu)
       if: runner.os == 'Linux'
@@ -55,6 +66,7 @@ jobs:
         pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
         # Install packages individually to avoid openai-whisper build issues
         pip install faster-whisper sounddevice numpy soundfile librosa pyyaml colorama tqdm pytest pytest-cov pytest-mock
+        pip install -r requirements-dictation.txt
         # Skip openai-whisper in CI (optional dependency, causes build issues)
     
     - name: Lint with flake8
@@ -70,6 +82,12 @@ jobs:
         python -c "import sys; print(f'Python {sys.version}')"
         python -c "from src import utils, audio_capture, transcriber; print('All modules importable')"
     
+    - name: Dictation starts (Windows and macOS)
+      if: runner.os != 'Linux'
+      run: |
+        python -c "import pystray, pynput.keyboard; from src.dictation import app, engines, keyboard, settings; keyboard.Hotkey(settings.Settings().hotkey, 'hold', None, None, None)"
+        python -m src.dictation status
+
     - name: Config validation
       run: |
         python -c "from src.utils import load_config; config = load_config('config.yaml'); print('Config valid')"

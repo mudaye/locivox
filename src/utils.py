@@ -14,8 +14,39 @@ from colorama import Fore, Style, init
 init(autoreset=True)
 
 
+def config_file(config_path: str = "config.yaml") -> Path:
+    """
+    The config file to use. A config.yaml in the current folder wins. Without one
+    (the usual case for an installed Locivox), a personal copy is used, and
+    created from the defaults the first time.
+    """
+    path = Path(config_path)
+    if path.exists() or config_path != "config.yaml":
+        return path
+    from platformdirs import user_config_dir, user_data_dir
+
+    personal = Path(user_config_dir("locivox", False)) / "config.yaml"
+    if not personal.exists():
+        defaults = Path(__file__).with_name("default_config.yaml")
+        config = yaml.safe_load(defaults.read_text(encoding="utf-8"))
+        data = Path(user_data_dir("locivox", False))
+        config["output"]["directory"] = str(data / "output")
+        config["vocabulary"]["file"] = str(personal.with_name("vocabulary.txt"))
+        config["logging"]["file"] = str(data / "logs" / "locivox.log")
+        config["analytics"]["export_dir"] = str(data / "analytics")
+        config["batch"]["report_file"] = str(data / "batch_report.json")
+        (data / "logs").mkdir(parents=True, exist_ok=True)
+        personal.parent.mkdir(parents=True, exist_ok=True)
+        personal.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+        vocabulary = personal.with_name("vocabulary.txt")
+        if not vocabulary.exists():
+            vocabulary.write_text("# correct: Term\n# - how it is misheard\n", encoding="utf-8")
+    return personal
+
+
 def load_config(config_path: str = "config.yaml") -> Dict[str, Any]:
     """Load configuration from YAML file"""
+    config_path = str(config_file(config_path))
     try:
         with open(config_path, 'r') as f:
             config = yaml.safe_load(f)
@@ -94,7 +125,7 @@ def print_banner():
     """Print Locivox banner"""
     banner = f"""
 {Fore.CYAN}╔══════════════════════════════════════╗
-║         LOCIVOX v0.1.0               ║
+║         LOCIVOX                      ║
 ║   Local Voice Transcription System   ║
 ╚══════════════════════════════════════╝{Style.RESET_ALL}
 """
