@@ -229,6 +229,26 @@ def test_a_command_in_the_middle_changes_the_language(world):  # noqa: F811
     assert world.dictation.last.language == "marathi" and world.states[-1] == "ready"
 
 
+@pytest.mark.parametrize("quiet", [1, 3, 5, 6, 7, 7.7, 9, 14])
+@pytest.mark.parametrize("live", [True, False])
+def test_a_command_is_obeyed_after_any_silence(world, quiet, live):  # noqa: F811
+    typed = phrases(world) if live else []
+    obeyed = []
+    world.says["indic-hi"] = world.says["parakeet-small"] = "switch to English"
+    world.dictation.on_command = lambda text: obeyed.append(text) or True
+    slowly(world, noise(quiet), speech(1.5), noise(1), language="hindi")
+    assert typed + world.pasted == [] and len(obeyed) == 1
+
+
+def test_words_that_are_a_command_are_never_typed(world):  # noqa: F811
+    """However long the sound was: here a machine is running before it."""
+    typed, heard = phrases(world), []
+    world.says["parakeet-small"] = "switch to English"
+    world.dictation.on_command = lambda text: heard.append(text) or text == "switch to English"
+    slowly(world, speech(9), noise(1))
+    assert typed + world.pasted == [] and heard
+
+
 @pytest.mark.parametrize(
     "words, start",
     [

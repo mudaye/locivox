@@ -342,16 +342,19 @@ class Dictation:
         Whether this was an instruction, which has then been carried out. `text` is what the
         language's own model wrote. Without it, an English model listens.
         """
-        if self.on_command is None or len(self.last_audio) > LONGEST * RATE:
+        if self.on_command is None:
             return False
         if text:
             return self.on_command(in_latin(text, LANGUAGES[take.language].code))
+        audio = ahead.from_the_first_sound(self.last_audio)
+        if len(audio) > LONGEST * RATE:
+            return False
         reading = take.reading
         if reading and reading.command and reading.covers(0, self.last_audio):
             return self.on_command(reading.command)
-        if self._command_engine is None or not has_speech(self.last_audio):
+        if self._command_engine is None or not has_speech(audio):
             return False
-        return self.on_command(self._hear_command(self.last_audio))
+        return self.on_command(self._hear_command(audio))
 
     def _hear_command(self, audio: np.ndarray, engine: Optional[engines.Engine] = None) -> str:
         return (engine or self._command_engine).transcribe(
@@ -447,14 +450,17 @@ class Dictation:
 
     def _phrase_is_command(self, take: _Take, audio: np.ndarray, heard: str) -> bool:
         """`heard` is what the English model made of it, if it has read it already."""
-        if self.on_command is None or take.out or len(audio) > LONGEST * RATE:
+        if self.on_command is None or take.out:
             return False
         if take.typed_from == len(take.texts):
             return False  # nothing was said
         text = self._clean(take, take.texts[take.typed_from :])
         tries = [in_latin(text, LANGUAGES[take.language].code)]
         if take.language != "english" and self._command_engine is not None:
-            tries.insert(0, heard or self._hear_command(audio))
+            # The wait before an instruction, for as long as nobody spoke, is no part of it.
+            audio = ahead.from_the_first_sound(audio)
+            if heard or len(audio) <= LONGEST * RATE:
+                tries.insert(0, heard or self._hear_command(audio))
         if not any(self.on_command(words) for words in tries):
             return False
         del take.texts[take.typed_from :]
@@ -603,10 +609,11 @@ class Dictation:
                 every = ahead.TYPE_EVERY if typing else ahead.WORDS_EVERY
                 take.next_words = started + max(every, (self.clock() - started) / share)
             first = number == 0 or self.paste_phrase is not None
-            short = first and not take.out and len(audio) <= LONGEST * RATE
+            sounding = ahead.from_the_first_sound(audio)
+            short = first and not take.out and len(sounding) <= LONGEST * RATE
             listening = self.on_command is not None and self._command_engine is not None
             if paused and short and listening and take.language != "english":
-                reading.command = self._hear_command(audio)
+                reading.command = self._hear_command(sounding)
             take.reading = reading
         except Exception:
             logger.exception("Reading ahead failed")  # the speech is read again at the end

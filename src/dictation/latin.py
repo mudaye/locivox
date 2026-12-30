@@ -611,8 +611,37 @@ class English:
             names = data["skeletons"].tobytes().decode().split("\n")
             starts = data["starts"].tolist()
             self._pairs, self._follows = data["pairs"], data["follows"]
-        self._shelves = {name: (starts[i], starts[i + 1]) for i, name in enumerate(names)}
+        self._shelves = {name: range(starts[i], starts[i + 1]) for i, name in enumerate(names)}
         self._number = {w.lower(): i for i, w in enumerate(self.words)}
+        self._listed = len(self.words)
+        self.software: frozenset = frozenset()
+        self._add_software()
+
+    def _add_software(self) -> None:
+        lines = (DATA / "software.txt").read_text(encoding="utf-8")
+        said = []
+        for entry in re.sub("#.*", "", lines).split():
+            word, _, ways = entry.partition("=")
+            if word not in self._number:
+                self._number[word] = len(self.words)
+                self.words.append(word)
+                self._share = np.append(self._share, np.float32(SOFTWARE_SHARE))
+            number = self._number[word]
+            self._share[number] = max(self._share[number], SOFTWARE_SHARE)
+            said += [(number, heard(way)) for way in ways.split("|")]
+        self.software = frozenset(number for number, _ in said)
+        codes, lengths = encode([sounds for _, sounds in said])
+        width = max(codes.shape[1], self._codes.shape[1])
+        self._codes, codes = (
+            np.pad(c, ((0, 0), (0, width - c.shape[1])), constant_values=len(SOUNDS))
+            for c in (self._codes, codes)
+        )
+        for row, (_, sounds) in enumerate(said, len(self._codes)):
+            name = skeleton(sounds)
+            self._shelves[name] = [*self._shelves.get(name, ()), row]
+        self._codes = np.concatenate([self._codes, codes])
+        self._lengths = np.concatenate([self._lengths, lengths])
+        self._word_of = np.concatenate([self._word_of, [number for number, _ in said]])
 
     def number(self, word: str) -> Optional[int]:
         return self._number.get(word.lower())
@@ -623,7 +652,7 @@ class English:
         shelves = [s for s in _nearby(skeleton(sounds)) if s in self._shelves]
         if not shelves:
             return ()
-        rows = np.concatenate([np.arange(*self._shelves[s]) for s in shelves])
+        rows = np.concatenate([np.asarray(self._shelves[s]) for s in shelves])
         rows = rows[np.abs(self._lengths[rows] - len(sounds)) <= 5]
         if not len(rows):
             return ()
@@ -645,7 +674,9 @@ class English:
         return math.log((1 - ALONE) * self._after(previous, word) + ALONE * math.exp(alone))
 
     def _after(self, previous: int, word: int) -> float:
-        key = np.uint32(previous * len(self.words) + word)
+        if max(previous, word) >= self._listed:
+            return 0.0  # added from software.txt, so nothing is known about its neighbours
+        key = np.uint32(previous * self._listed + word)
         i = int(np.searchsorted(self._pairs, key))
         return float(self._follows[i]) if i < len(self._pairs) and self._pairs[i] == key else 0.0
 
@@ -741,6 +772,8 @@ EVERYDAY_SHARE = 0.001  # how often each word in everyday-*.txt is taken to occu
 SUFFIX = 1.0  # penalty for reading a word as English with a Marathi ending
 KNOWN = 2.0  # bonus for a word that is in the word list, in the languages with fewer English words
 JOINED = 3.0  # penalty for reading one word as two English ones
+SOFTWARE_SHARE = -10.5  # how common each word of software.txt is taken to be, at least
+SURE = 5.0  # bonus for a long software word, if the word that was written is in no list
 ALONE = 0.15  # weight of an English word's own frequency, against what it follows
 
 # Marathi joins these to English words too: "मीटिंगला" is "meetingla".
@@ -923,8 +956,12 @@ def _options(word: str, language: str) -> List[_Option]:
         found[0] = found[0]._replace(score=found[0].score + EVERYDAY)
     if strict and native_words.unlike(word, sounds, matches):
         found[0] = found[0]._replace(score=found[0].score + KNOWN)
+    unknown = len(sounds) >= 8 and not native_words.seen(word)
     for number, far in matches:
-        found.append(_Option(english_words.words[number], -CLOSENESS * far, number, True))
+        score = -CLOSENESS * far
+        if unknown and number in english_words.software and far <= 0.25 * len(sounds):
+            score += SURE
+        found.append(_Option(english_words.words[number], score, number, True))
     for suffix, latin in _suffixes(language) if sounds else ():
         if not word.endswith(suffix):
             continue
@@ -938,10 +975,12 @@ def _options(word: str, language: str) -> List[_Option]:
             if strict and native_words.unlike(word[: -len(suffix)], stem, close):
                 break
             for number, far in close:
-                if newer and far > STEM * len(stem):
+                sure = len(stem) >= 8 and number in english_words.software
+                if newer and far > (0.25 if sure else STEM) * len(stem):
                     continue
                 text = _join(english_words.words[number], latin)
                 score = english_words.likely(number, None) - CLOSENESS * far - SUFFIX
+                score += SURE if sure and unknown else 0.0
                 found.append(_Option(text, score, None, True))
             break
     joined = None if native_words.seen(word) or len(sounds) < 8 else _two_words(word, language)
@@ -994,6 +1033,11 @@ def choose(words: Sequence[str], language: str) -> List[_Option]:
     return max(paths, key=lambda p: p[0])[1]
 
 
+# "Try", as the models may write it, before the verb "do" of each language. "Three" has a long
+# vowel.
+_TRIED = re.compile("(?<!\\S)[तट]्रि(?=\\s+(?:माड|कर|पण्ण|चेय|चेस|चॆय|गर))")
+
+
 def in_latin(text: str, language: str) -> str:
     """`text` with every word in Latin letters."""
     if language not in _SUFFIXES and language not in _TYPED_SUFFIXES:
@@ -1002,8 +1046,11 @@ def in_latin(text: str, language: str) -> str:
     if not re.search("[\u0900-\u097f]", text):
         return text
     text = text.replace("ॐ", "om")
+    text = _TRIED.sub("ट्राइ", text)
     chosen = iter(choose(_WORD.findall(text), language))
     text = _WORD.sub(lambda _: next(chosen).text, text)
+    # Heard as two words. "Over right now" and the like are left alone.
+    text = re.sub(r"\bover (?:right|write)\b(?! (?:now|away|there|here|after))", "overwrite", text)
     return re.sub("[०-९]", lambda digit: str(int(digit[0])), text).replace("।", ".")
 
 
@@ -1043,7 +1090,9 @@ def mend(text: str) -> str:
     Indian model may double a dot, or the sign that joins two letters. No script allows it.
     """
     text = re.sub("([\u094d\u09cd\u0a4d\u0acd\u0b4d\u0bcd\u0c4d\u0ccd\u0d4d])\\1+", r"\1", text)
-    text = re.sub("([\u0901-\u0903\u0981-\u0983\u0a02\u0a82\u0b02\u0b82\u0c02\u0c82\u0d02])\\1+", r"\1", text)
+    text = re.sub(
+        "([\u0901-\u0903\u0981-\u0983\u0a02\u0a82\u0b02\u0b82\u0c02\u0c82\u0d02])\\1+", r"\1", text
+    )
     text = re.sub("ঁ([া-ৌ])", r"\1ঁ", text)
     return re.sub("([া-ৌ])ঁ?[া-ৌ]+(ঁ?)", r"\1\2", text)
 
