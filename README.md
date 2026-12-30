@@ -172,8 +172,7 @@ take a programmer.
 
 Locivox began as a set of Whisper tools for transcribing files and live audio. They are still here: a
 command line, a desktop window, batch jobs, folder watching, and TXT, JSON or SRT output. Start
-with [QUICKSTART.md](QUICKSTART.md), and see [TROUBLESHOOTING.md](TROUBLESHOOTING.md) if something
-fails. They use heavier models than dictation does.
+with [TRANSCRIPTION.md](TRANSCRIPTION.md). They use heavier models than dictation does.
 
 ## Licence
 

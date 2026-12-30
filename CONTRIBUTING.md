@@ -62,11 +62,12 @@ source venv/bin/activate  # Windows: venv\Scripts\activate
 # Install dependencies
 pip install -r requirements.txt
 
-# Install dev dependencies (coming soon)
-# pip install -r requirements-dev.txt
+pip install -r requirements-dictation.txt
+pip install -r requirements-dev.txt
 
-# Run tests (coming soon)
-# pytest tests/
+# Run the tests. They use stand-ins, so no speech models are downloaded
+pytest
+pytest tests/dictation            # one part
 ```
 
 ## 📝 Code Style
@@ -101,7 +102,7 @@ def transcribe_audio(audio_data: np.ndarray, language: str = "en") -> Dict[str, 
     # Implementation
 ```
 
-## 🧪 Testing Guidelines (Coming Soon)
+## 🧪 Testing Guidelines
 
 - Write unit tests for new functions
 - Add integration tests for features
@@ -110,32 +111,25 @@ def transcribe_audio(audio_data: np.ndarray, language: str = "en") -> Dict[str, 
 
 ## 📚 Documentation
 
-- Update README.md if adding features
+- Update DICTATION.md or TRANSCRIPTION.md if adding features
 - Add entries to TROUBLESHOOTING.md for common issues
-- Update ROADMAP.md if implementing planned features
+- Update ROADMAP.md if you close a gap listed there
 - Include docstrings for all public APIs
 - Add examples for new functionality
 
 ## 🎯 Priority Areas
 
-**Beginner-Friendly:**
-- Documentation improvements
-- Bug fixes with clear reproduction steps
-- Adding tests
-- UI/UX polish
+**No programming needed:**
+- Dictate in a language you speak, and report what you said and what Locivox wrote
+- Correct common words and spellings in `src/dictation/latin_data`
+- Report timings from an old or small computer
 
-**Intermediate:**
-- New output format support (VTT, Markdown, PDF)
-- Audio preprocessing (noise reduction, normalization)
-- Performance benchmarking
-- CLI enhancements
+**With programming:**
+- The known gaps in [ROADMAP.md](ROADMAP.md)
+- Tests, and bugs with clear steps to reproduce them
 
-**Advanced:**
-- New STT model integrations (Vosk, Coqui, wav2vec2)
-- Real-time streaming implementation (Phase 2)
-- GUI development (Phase 4)
-- Speaker diarization (Phase 3)
-- Mobile app development
+A new speech model needs numbers: words wrong, and seconds per 10 seconds of speech on two processor
+cores. If it is too slow there, it can still be offered, but never as the first choice.
 
 ## 💬 Communication
 
