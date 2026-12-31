@@ -31,7 +31,7 @@ that writing an English word in Latin letters is not counted as a mistake.
 | Marathi read | 16.4 | 17.8 | 16.0 | 16.5 |
 | Hinglish | 31.7 | 22.8 | 19.6 | 27.3 |
 | English read | 8.8 (large Parakeet 5.2) | 11.4 | 11.0 | 11.6 |
-| English lectures | 25.0 (large 25.1) | 26.7 | see lead.py | 28.2 |
+| English lectures | 25.0 (large 25.1) | 26.7 | 26.0 | 28.2 |
 
 In the app's Hindi and Marathi own-script modes, tinyasr writes many English words in Latin letters and
 numbers as digits. References do neither, which raises its raw error (Hindi 21.1, Marathi 25.8).
